@@ -110,6 +110,15 @@ window.actualTime = new function() {
          data: {action: val, task_id: task, itemtype: itemtype},
          success: function (result) {
             if (result['type'] == 'info') {
+               if (result.parent_type && Number(result.parent_id) > 0) {
+                  window.dispatchEvent(new CustomEvent('actualtime:timer-changed', {detail: {
+                     action: val === 'end' ? 'stop' : val,
+                     task_id: Number(task),
+                     itemtype: itemtype,
+                     parent_id: Number(result.parent_id),
+                     parent_type: result.parent_type
+                  }}));
+               }
                if (val == 'start') {
                   window.actualTime.startCount(task, result['time']);
                   $("[id^='actualtime_timer_" + task + "_']").css('color', 'red');

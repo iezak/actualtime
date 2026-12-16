@@ -30,6 +30,7 @@
  */
 
 use Glpi\Exception\Http\NotFoundHttpException;
+use GlpiPlugin\Actualtime\ReportStatistics;
 
 // These reports are built on top of the "reports" plugin
 if (!Plugin::isPluginActive('reports') || !class_exists(PluginReportsAutoReport::class)) {
@@ -82,34 +83,10 @@ $report->setColumns([
         __("Duration Diff", "actualtime") . " (%)",
     ),
 ]);
-if ($filter_active->getParameterValue() == 1) {
-    $query = "SELECT glpi_tickets_users.users_id as user_id,";
-    $group = "
-AND glpi_tickets_users.type=1
-GROUP BY glpi_tickets_users.users_id";
-} else {
-    $query = "SELECT glpi_tickettasks.users_id_tech as user_id,";
-    $group = "
-GROUP BY glpi_tickettasks.users_id_tech";
-}
-$report->delCriteria('glpi_tickets_users.type');
-$query .= "
-    sum(glpi_tickettasks.actiontime) AS duration,
-    sum(actual_actiontime) AS totalduration,
-    (sum(glpi_tickettasks.actiontime) - sum(actual_actiontime)) AS diff,
-    concat(round(((sum(glpi_tickettasks.actiontime) - sum(actual_actiontime)) / sum(actual_actiontime) * 100 ),2),'%') AS diffpercent
-FROM glpi_plugin_actualtime_tasks
-    RIGHT JOIN glpi_tickettasks ON glpi_tickettasks.id = glpi_plugin_actualtime_tasks.items_id
-        AND glpi_plugin_actualtime_tasks.itemtype = 'TicketTask'
-    INNER JOIN glpi_tickets ON glpi_tickets.id = glpi_tickettasks.tickets_id
-    INNER JOIN glpi_tickets_users ON glpi_tickets_users.tickets_id = glpi_tickets.id
-WHERE status = 6
-";
-// Raw SQL is required by PluginReportsAutoReport: restrict to the active entities (integers only)
 $entities = array_map('intval', Session::getActiveEntities());
-$query .= " AND glpi_tickets.entities_id IN (" . (count($entities) ? implode(',', $entities) : '-1') . ")";
-$query .= $report->addSqlCriteriasRestriction();
-$query .= $group;
-
+$scope = "AND glpi_tickets.entities_id IN (" . (count($entities) ? implode(',', $entities) : '-1') . ")";
+$by_requester = (int) $filter_active->getParameterValue() === 1;
+$report->delCriteria('glpi_tickets_users.type');
+$query = ReportStatistics::userReportSql($by_requester, $scope, $report->addSqlCriteriasRestriction());
 $report->setSqlRequest($query);
 $report->execute();

@@ -37,7 +37,6 @@ use CommonDBTM;
 use CommonITILObject;
 use CommonITILTask;
 use DBConnection;
-use DbUtils;
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\DBAL\QueryExpression;
 use Html;
@@ -51,6 +50,7 @@ use ProjectState;
 use ProjectTask;
 use Session;
 use TicketTask;
+use Throwable;
 use User;
 
 class Task extends CommonDBTM
@@ -1296,6 +1296,65 @@ JAVASCRIPT;
      */
     public static function startTimer($task_id, $itemtype, $origin = self::WEB): array
     {
+        return self::runLockedTimerAction('start', $task_id, $itemtype, $origin, self::startTimerUnlocked(...));
+    }
+
+    private static function runLockedTimerAction(string $action, mixed $task_id, mixed $itemtype, mixed $origin, callable $operation): array
+    {
+        global $DB;
+
+        $task_id = filter_var($task_id, FILTER_VALIDATE_INT, ['options' => ['min_range' => 1]]);
+        if ($task_id === false || !self::isAllowedItemtype($itemtype)) {
+            return ['type' => 'warning', 'message' => __("Item not found")];
+        }
+        if ($denied = self::checkTimerAccess($task_id, $itemtype, $origin)) {
+            return $denied;
+        }
+
+        try {
+            $DB->beginTransaction();
+            try {
+                $table = $DB->quoteName($itemtype::getTable());
+                if (!$DB->doQuery("SELECT id FROM $table WHERE id = $task_id FOR UPDATE")->fetch_assoc()) {
+                    $result = ['type' => 'warning', 'message' => __("Item not found")];
+                } else {
+                    $result = $operation($task_id, $itemtype, $origin);
+                    if (($result['type'] ?? '') === 'info') {
+                        $task = new $itemtype();
+                        if ($task->getFromDB($task_id) && ($parent = self::getParentItem($task)) !== null) {
+                            $result['parent_type'] = $parent::getType();
+                            $result['parent_id'] = (int) $task->getField($parent->getForeignKeyField());
+                        }
+                    }
+                }
+                $DB->commit();
+            } catch (Throwable $error) {
+                $DB->rollBack();
+                throw $error;
+            }
+        } catch (Throwable $error) {
+            \Toolbox::logInFile('php-errors', 'ActualTime timer action: ' . $error->getMessage() . "\n");
+            return ['type' => 'warning', 'message' => __('Could not update the timer. Refresh the task and try again.', 'actualtime')];
+        }
+
+        if (($result['type'] ?? '') === 'info') {
+            try {
+                Plugin::doHook('actualtime_timer_state_changed', [
+                    'action' => $action,
+                    'itemtype' => $itemtype,
+                    'items_id' => $task_id,
+                    'timer_id' => (int) ($result['timer_id'] ?? 0),
+                    'origin' => $origin,
+                ]);
+            } catch (Throwable $error) {
+                \Toolbox::logInFile('php-errors', 'ActualTime timer hook: ' . $error->getMessage() . "\n");
+            }
+        }
+        return $result;
+    }
+
+    private static function startTimerUnlocked($task_id, $itemtype, $origin): array
+    {
         /**
          * @var \DBmysql $DB
          * @var \Glpi\Config\ConfigContainer $CFG_GLPI
@@ -1407,97 +1466,45 @@ JAVASCRIPT;
             return $result;
         }
 
-        if (!self::checkUserFree(Session::getLoginUserID())) {
-            $parent = self::getParentItem($task);
-            $parent_key = $parent->getForeignKeyField();
-            $parent_id = $task->fields[$parent_key];
-
-            $active_task_id = 0;
-            $active_task_itemtype = '';
-            $active_task_parent_id = 0;
-            $active_task_parent_itemtype = '';
-            $iterator = $DB->request([
-                'FROM'  => self::getTable(),
-                'WHERE' => [
-                    'users_id'      => Session::getLoginUserID(),
-                    'actual_end'    => null,
-                ],
-                'LIMIT' => 1,
-            ]);
-            if ($row = $iterator->current()) {
-                // Active task found, get its id and itemtype
-                $active_task_id = $row['items_id'];
-                $active_task_itemtype = $row['itemtype'];
-                $tmp_task = new $active_task_itemtype();
-                if ($tmp_task->getFromDB($active_task_id)) {
-                    $dbu = new DbUtils();
-                    // get parent id and itemtype, allowing TicketTask, ProblemTask, ChangeTask..
-                    if ($tmp_task instanceof CommonITILTask) {
-                        $active_task_parent_itemtype = $tmp_task->getItilObjectItemType();
-                    } else {
-                        //ProjectTask
-                        $active_task_parent_itemtype = $tmp_task::$itemtype ?? '';
-                    }
-                    if ($active_task_parent_itemtype) {
-                        $tmp_parent_table = $dbu->getTableForItemType($active_task_parent_itemtype);
-                        $tmp_key = $dbu->getForeignKeyFieldForTable($tmp_parent_table);
-                        $active_task_parent_id = $tmp_task->fields[$tmp_key] ?? 0;
-                    }
-                }
-            }
-
-            $message = __('Error');
-            if ($active_task_parent_itemtype != "" && $active_task_parent_id > 0) {
-                $url = self::getRedirectURL(new $active_task_parent_itemtype(), (int) $active_task_parent_id);
-                $message = sprintf(__('You are already working on %s', 'actualtime'), $active_task_parent_itemtype);
-                $link = '<a href="' . $url . '">#' . $active_task_parent_id . '</a>';
-                $message .= ' ' . $link;
-                if ($active_task_id > 0) {
-                    $message .= ' (' . __('Task') . ' #' . $active_task_id . ')';
-                }
-            }
-
-            $result['message'] = $message;
-            return $result;
-        } else {
-            // action=start, timer=off, current user is free
-            $DB->insert(
-                'glpi_plugin_actualtime_tasks',
-                [
-                    'items_id'       => $task_id,
-                    'itemtype'       => $itemtype,
-                    'actual_begin'   => date("Y-m-d H:i:s"),
-                    'users_id'       => Session::getLoginUserID(),
-                    'origin_start'   => $origin,
-                ],
-            );
-
-            $timer_id = $DB->insertId();
-            $parent = self::getParentItem($task);
-            $parent_id = self::getParent(Session::getLoginUserID());
-            $result = [
-                'message'   => __("Timer started", 'actualtime'),
-                'type'      => 'info',
-                'timer_id'  => $timer_id,
-                'parent_id' => $parent_id,
-                'time'      => abs(self::totalEndTime($task_id, $itemtype)),
-                'link'      => self::getRedirectURL($parent, (int) $parent_id),
-                'name'      => $parent::getTypeName(1),
-            ];
-
-            $gapp_push_class = self::getIntegrationClass('gappextended', 'Push');
-            if ($gapp_push_class !== null) {
-                $gapp_push_class::sendActualtime(
-                    self::getParent(Session::getLoginUserID()),
-                    $task_id,
-                    $result,
-                    Session::getLoginUserID(),
-                    true,
-                    $parent::getType(),
-                );
-            }
+        $parent = self::getParentItem($task);
+        if ($parent === null || ($parent_id = (int) $task->getField($parent->getForeignKeyField())) <= 0) {
+            return ['type' => 'warning', 'message' => __("Item not found")];
+        }
+        if (!$DB->insert(
+            'glpi_plugin_actualtime_tasks',
+            [
+                'items_id'     => $task_id,
+                'itemtype'     => $itemtype,
+                'actual_begin' => date("Y-m-d H:i:s"),
+                'users_id'     => Session::getLoginUserID(),
+                'origin_start' => $origin,
+            ],
+        )) {
+            throw new \RuntimeException('Could not start the task timer.');
         }
 
+        $timer_id = $DB->insertId();
+        $result = [
+            'message'   => __("Timer started", 'actualtime'),
+            'type'      => 'info',
+            'timer_id'  => $timer_id,
+            'parent_id' => $parent_id,
+            'time'      => abs(self::totalEndTime($task_id, $itemtype)),
+            'link'      => self::getRedirectURL($parent, $parent_id),
+            'name'      => $parent::getTypeName(1),
+        ];
+
+        $gapp_push_class = self::getIntegrationClass('gappextended', 'Push');
+        if ($gapp_push_class !== null) {
+            $gapp_push_class::sendActualtime(
+                $parent_id,
+                $task_id,
+                $result,
+                Session::getLoginUserID(),
+                true,
+                $parent::getType(),
+            );
+        }
         return $result;
     }
 
@@ -1510,6 +1517,11 @@ JAVASCRIPT;
      * @return array
      */
     public static function pauseTimer($task_id, $itemtype, $origin = self::WEB): array
+    {
+        return self::runLockedTimerAction('pause', $task_id, $itemtype, $origin, self::pauseTimerUnlocked(...));
+    }
+
+    private static function pauseTimerUnlocked($task_id, $itemtype, $origin): array
     {
         /**
          * @var \DBmysql $DB
@@ -1638,6 +1650,11 @@ JAVASCRIPT;
      * @return array
      */
     public static function stopTimer($task_id, $itemtype, $origin = self::WEB): array
+    {
+        return self::runLockedTimerAction('stop', $task_id, $itemtype, $origin, self::stopTimerUnlocked(...));
+    }
+
+    private static function stopTimerUnlocked($task_id, $itemtype, $origin): array
     {
         /**
          * @var \DBmysql $DB
