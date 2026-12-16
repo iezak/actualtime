@@ -31,12 +31,12 @@
 
 use Glpi\Plugin\Hooks;
 
-define('PLUGIN_ACTUALTIME_VERSION', '3.2.7-london.2');
+define('PLUGIN_ACTUALTIME_VERSION', '3.3.0-london.1');
 
 // Minimal GLPI version, inclusive
-define("PLUGIN_ACTUALTIME_MIN_GLPI", "10.0.10");
+define("PLUGIN_ACTUALTIME_MIN_GLPI", "12.0.3");
 // Maximum GLPI version, exclusive
-define("PLUGIN_ACTUALTIME_MAX_GLPI", "10.1.0");
+define("PLUGIN_ACTUALTIME_MAX_GLPI", "12.0.4");
 define("PLUGIN_ACTUALTIME_NAME", "ActualTime");
 
 /**
@@ -56,7 +56,8 @@ function plugin_version_actualtime(): array
             'glpi'   => [
                 'min' => PLUGIN_ACTUALTIME_MIN_GLPI,
                 'max' => PLUGIN_ACTUALTIME_MAX_GLPI,
-            ]
+            ],
+            'php' => ['min' => '8.3']
         ]
     ];
 }
@@ -70,8 +71,6 @@ function plugin_init_actualtime(): void
 {
     /** @var array $PLUGIN_HOOKS */
     global $PLUGIN_HOOKS;
-
-    $PLUGIN_HOOKS[Hooks::CSRF_COMPLIANT]['actualtime'] = true;
 
     $plugin = new Plugin();
 

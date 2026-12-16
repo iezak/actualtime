@@ -29,11 +29,10 @@
  * -------------------------------------------------------------------------
  */
 
-include("../../../inc/includes.php");
 Html::header_nocache();
 Session::checkLoginUser();
 if (!(new Plugin())->isActivated('actualtime')) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
@@ -55,7 +54,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
                 PluginActualtimeRuntime::taskContext($type, $task_id);
                 $result = max(0, PluginActualtimeTask::totalEndTime($task_id, $type));
             } catch (InvalidArgumentException | RuntimeException $error) {
-                Html::displayRightError();
+                throw new \Glpi\Exception\Http\AccessDeniedHttpException();
             }
             break;
         default:
@@ -78,7 +77,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['segments'])) {
         PluginActualtimeRuntime::taskContext($type, $task_id);
         echo json_encode(['segment' => PluginActualtimeTask::getSegment((int)$task_id, $type)]);
     } catch (InvalidArgumentException | RuntimeException $error) {
-        Html::displayRightError();
+        throw new \Glpi\Exception\Http\AccessDeniedHttpException();
     }
     exit;
 }
@@ -92,14 +91,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['footer'])) {
 }
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !isset($_GET['showform'])) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 $itemtype = $_GET['itemtype'] ?? null;
 $task_id = $_GET['task_id'] ?? null;
 try {
     ['task' => $item, 'parent' => $parent] = PluginActualtimeRuntime::taskContext($itemtype, $task_id);
 } catch (InvalidArgumentException | RuntimeException $error) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 header("Content-Type: text/html; charset=UTF-8");
 $title = $item instanceof PlanningExternalEvent ? $item->getTypeName(1) : __('Update of a task');

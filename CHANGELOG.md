@@ -1,3 +1,9 @@
+## 3.3.0-london.1
+
+- Port London timers and the planning editor to GLPI 12.0.3.
+- Use GLPI database transactions and savepoints for native and manual timer changes.
+- Keep task ownership, timer history and report scope.
+
 ## 3.2.7-london.2
 
 - Open planning's Modify timers in GLPI's floating iframe modal, keeping the

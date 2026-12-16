@@ -37,7 +37,7 @@ include_once('config.class.php');
 
 class PluginActualtimeTask extends CommonDBTM
 {
-    public static $rightname = 'task';
+    public static string $rightname = 'task';
     public const AUTO       = 1;
     public const WEB        = 2;
     public const ANDROID    = 3;
@@ -337,11 +337,10 @@ JAVASCRIPT;
 
                     $submit_buton = "<button id='actualtime_addme_{$rand}' form='actualtime_form_addme_{$rand}' type='submit' name='update' class='btn btn-icon btn-sm btn-ghost-secondary float-end mt-1 ms-1'><i class='fas fa-male'></i></button>";
                     $form = "<form method='POST' action='/front/" . strtolower($itemtype) . ".form.php' class='d-none' id='actualtime_form_addme_{$rand}' data-submit-once>";
-                    $form .= "<input type='hidden' name='id' value='{$task_id}'";
+                    $form .= "<input type='hidden' name='id' value='{$task_id}'>";
                     $form .= "<input type='hidden' name='itemtype' value='" . $parent::getType() . "'>";
                     $form .= "<input type='hidden' name='users_id_tech' value='" . Session::getLoginUserID() . "'>";
                     $form .= "<input type='hidden' name='{$parent_key}' value='" . $item->fields[$parent_key] . "'>";
-                    $form .= "<input type='hidden' name='_glpi_csrf_token' value='" . Session::getNewCSRFToken() . "'>";
                     $form .= "</form>";
                     $script = <<<JAVASCRIPT
 $(document).ready(function() {
@@ -1860,7 +1859,7 @@ JAVASCRIPT;
                 KEY `users_id` (`users_id`)
             ) ENGINE=InnoDB  DEFAULT CHARSET={$default_charset}
             COLLATE={$default_collation} ROW_FORMAT=DYNAMIC;";
-            $DB->doQueryOrDie($query, $DB->error());
+            $DB->doQuery($query);
         } else {
             $migration->changeField($table, 'tasks_id', 'tickettasks_id', 'int');
             $migration->dropField($table, 'latitude_start');

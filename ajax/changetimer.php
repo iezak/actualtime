@@ -29,7 +29,6 @@
  * -------------------------------------------------------------------------
  */
 
-include("../../../inc/includes.php");
 
 header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
@@ -39,7 +38,7 @@ Session::checkLoginUser();
 $itemtype = $_GET['itemtype'] ?? null;
 $task_id = $_GET['task_id'] ?? null;
 if (!(new Plugin())->isActivated('actualtime') || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 Html::popHeader(

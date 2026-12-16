@@ -174,27 +174,27 @@ class MemoryDB
     public $beginCount = 0;
     public $commitCount = 0;
     public $lockQueries = [];
-    private $snapshot;
+    private array $snapshots = [];
     private $lastId = 0;
     private $affected = 0;
     public function inTransaction() { return $this->transaction; }
     public function beginTransaction() {
         ++$this->beginCount;
-        $this->snapshot = [$this->timers, $this->sources, CommonDBTM::$records, Log::$entries];
-        return $this->transaction = true;
+        $this->snapshots[] = [$this->timers, $this->sources, CommonDBTM::$records, Log::$entries];
+        $this->transaction = true;
     }
     public function commit() {
         ++$this->commitCount;
-        if ($this->failCommit) { return false; }
-        $this->transaction = false;
-        return true;
+        if ($this->failCommit) { throw new RuntimeException('Could not commit'); }
+        array_pop($this->snapshots);
+        $this->transaction = $this->snapshots !== [];
     }
     public function rollBack() {
-        [$this->timers, $this->sources, CommonDBTM::$records, Log::$entries] = $this->snapshot;
-        $this->transaction = false;
+        [$this->timers, $this->sources, CommonDBTM::$records, Log::$entries] = array_pop($this->snapshots);
+        $this->transaction = $this->snapshots !== [];
         return true;
     }
-    public function query($sql) { $this->lockQueries[] = $sql; return !$this->failLock; }
+    public function doQuery($sql) { $this->lockQueries[] = $sql; return !$this->failLock; }
     public function quoteName($name) { return $name; }
     public function affectedRows() { return $this->affected; }
     public function insertId() { return $this->lastId; }

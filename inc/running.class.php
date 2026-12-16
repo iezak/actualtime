@@ -31,7 +31,7 @@
 
 class PluginActualtimeRunning extends CommonGLPI
 {
-    public static $rightname = 'plugin_actualtime_running';
+    public static string $rightname = 'plugin_actualtime_running';
 
     /**
      * {@inheritDoc}

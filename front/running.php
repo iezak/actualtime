@@ -29,11 +29,10 @@
  * -------------------------------------------------------------------------
  */
 
-include('../../../inc/includes.php');
 
 $plugin = new Plugin();
 if (!$plugin->isInstalled('actualtime') || !$plugin->isActivated('actualtime')) {
-    Html::displayNotFoundError();
+    throw new \Glpi\Exception\Http\NotFoundHttpException();
 }
 Session::checkRight('plugin_actualtime_running', READ);
 

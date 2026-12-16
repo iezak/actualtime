@@ -71,7 +71,7 @@ class PluginActualtimePlanning
             echo "<p class='text-muted'>" . __s('Recurring events share the same accumulated time. Stopping completes the whole series.', 'actualtime') . "</p>";
         }
         if (PluginActualtimeSourcetimer::canModify($type, $id)) {
-            $url = Plugin::getWebDir('actualtime') . '/ajax/changetimer.php?itemtype=' . $type . '&task_id=' . $id;
+            $url = (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . '/ajax/changetimer.php?itemtype=' . $type . '&task_id=' . $id;
             $editor_id = "actualtime_planning_editor_{$id}_{$rand}";
             $button_id = "actualtime_planning_modify_{$id}_{$rand}";
             echo "<p><button type='button' class='btn btn-outline-secondary' id='{$button_id}' aria-haspopup='dialog' aria-controls='{$editor_id}'>" . __s('Modify timers', 'actualtime') . "</button></p>";

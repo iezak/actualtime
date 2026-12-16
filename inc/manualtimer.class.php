@@ -81,23 +81,16 @@ class PluginActualtimeManualtimer
             throw new InvalidArgumentException(__('Invalid timer task.', 'actualtime'));
         }
         $connection = $DB;
-        $owns_transaction = !$connection->inTransaction();
-        if ($owns_transaction && !$connection->beginTransaction()) {
-            throw new RuntimeException(__('Could not save the timer changes.', 'actualtime'));
-        }
+        $connection->beginTransaction();
         try {
-            if (!$connection->query(sprintf('SELECT id FROM %s WHERE id = %d FOR UPDATE', $connection->quoteName($itemtype::getTable()), (int)$items_id))) {
+            if (!$connection->doQuery(sprintf('SELECT id FROM %s WHERE id = %d FOR UPDATE', $connection->quoteName($itemtype::getTable()), (int)$items_id))) {
                 throw new RuntimeException(__('Could not save the timer changes.', 'actualtime'));
             }
             $result = $operation();
-            if ($owns_transaction && !$connection->commit()) {
-                throw new RuntimeException(__('Could not save the timer changes.', 'actualtime'));
-            }
+            $connection->commit();
             return $result;
         } catch (Throwable $error) {
-            if ($owns_transaction) {
-                $connection->rollBack();
-            }
+            $connection->rollBack();
             throw $error;
         }
     }
@@ -395,21 +388,13 @@ class PluginActualtimeManualtimer
     /** Create an ended segment without starting, pausing or completing the task. */
     public static function create($itemtype, $items_id, $begin, $end): int
     {
-        global $DB, $CFG_GLPI;
-
-        $task = self::getEditableTask($itemtype, $items_id);
+        self::getEditableTask($itemtype, $items_id);
         $interval = self::validateInterval($begin, $end);
         $items_id = (int)$items_id;
 
-        // Serialize manual submissions for this task (including a retried POST).
-        if ($DB->inTransaction() || !$DB->beginTransaction()) {
-            throw new RuntimeException(__('Could not save the manual timer.', 'actualtime'));
-        }
+        return self::withTaskLock($itemtype, $items_id, static function () use ($itemtype, $items_id, $interval): int {
+            global $DB, $CFG_GLPI;
 
-        try {
-            if (!$DB->query(sprintf('SELECT `id` FROM `%s` WHERE `id` = %d FOR UPDATE', $task::getTable(), $items_id))) {
-                throw new RuntimeException(__('Could not save the manual timer.', 'actualtime'));
-            }
             // Reload after acquiring the lock: assignment/status may have changed.
             $task = self::getEditableTask($itemtype, $items_id);
             $query = [
@@ -472,13 +457,10 @@ class PluginActualtimeManualtimer
                 [0, '', $message],
                 '',
                 Log::HISTORY_LOG_SIMPLE_MESSAGE
-            ) || !$DB->commit()) {
+            )) {
                 throw new RuntimeException(__('Could not save the manual timer.', 'actualtime'));
             }
             return $timer_id;
-        } catch (Throwable $error) {
-            $DB->rollBack();
-            throw $error;
-        }
+        });
     }
 }

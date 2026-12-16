@@ -7,7 +7,6 @@
  */
 
 // GLPI validates CSRF before either POST reaches the confirmation or deletion.
-include("../../../inc/includes.php");
 Session::checkLoginUser();
 Html::header_nocache();
 
@@ -19,11 +18,11 @@ if (
     || !(new Plugin())->isActivated('actualtime')
     || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)
 ) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 $task_id = (int)$task_id;
-$editor_url = Plugin::getWebDir('actualtime') . '/ajax/changetimer.php?itemtype=' . rawurlencode($itemtype) . '&task_id=' . $task_id;
+$editor_url = (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . '/ajax/changetimer.php?itemtype=' . rawurlencode($itemtype) . '&task_id=' . $task_id;
 try {
     if (isset($_POST['confirm_delete'])) {
         PluginActualtimeManualtimer::deleteTimer($itemtype, $task_id, $_POST);
@@ -33,6 +32,8 @@ try {
         exit;
     }
     $preview = PluginActualtimeManualtimer::deletionPreview($itemtype, $task_id, $_POST);
+} catch (\Glpi\Exception\RedirectException $redirect) {
+    throw $redirect;
 } catch (Throwable $error) {
     $expected = $error instanceof InvalidArgumentException || $error instanceof UnexpectedValueException;
     Session::addMessageAfterRedirect($expected ? $error->getMessage()

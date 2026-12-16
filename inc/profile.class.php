@@ -35,7 +35,7 @@ if (!defined('GLPI_ROOT')) {
 
 class PluginActualtimeProfile extends Profile
 {
-    public static $rightname = 'profile';
+    public static string $rightname = 'profile';
 
     /**
      * {@inheritDoc}
@@ -160,6 +160,6 @@ class PluginActualtimeProfile extends Profile
         $migration->displayMessage("Deleting actualtime profile rights");
         $table = ProfileRight::getTable();
         $query = "DELETE FROM $table WHERE `name` LIKE '%plugin_actualtime%'";
-        $DB->doQueryOrDie($query, $DB->error());
+        $DB->doQuery($query);
     }
 }

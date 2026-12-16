@@ -35,7 +35,7 @@ if (!defined('GLPI_ROOT')) {
 
 class PluginActualtimeSourcetimer extends CommonDBTM
 {
-    public static $rightname = 'plugin_actualtime_sourcetimer';
+    public static string $rightname = 'plugin_actualtime_sourcetimer';
     public const TICKET     = 1024;
     public const CHANGE     = 2048;
     public const PROJECT    = 4096;
@@ -177,7 +177,7 @@ JAVASCRIPT;
         echo Html::scriptBlock($script);
         echo Ajax::createIframeModalWindow(
             'add_time_' . $itemtype . '_' . $task_id,
-            Plugin::getWebDir('actualtime') . "/ajax/changetimer.php?itemtype=" . $itemtype . "&task_id=" . $task_id,
+            (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . "/ajax/changetimer.php?itemtype=" . $itemtype . "&task_id=" . $task_id,
             [
                 'reloadonclose' => true,
                 'dialog_class'  => 'modal-xl',
@@ -234,7 +234,7 @@ JAVASCRIPT;
         echo "<div class='card-body'>";
         echo "<h3>" . __('Add a manual timer', 'actualtime') . "</h3>";
         echo "<p class='text-muted'>" . __('Enter the start and end of the period worked.', 'actualtime') . "</p>";
-        echo "<form method='post' action='" . Plugin::getWebDir('actualtime') . "/front/manualtimer.form.php' data-submit-once>";
+        echo "<form method='post' action='" . (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . "/front/manualtimer.form.php' data-submit-once>";
         echo Html::hidden('itemtype', ['value' => $itemtype]);
         echo Html::hidden('items_id', ['value' => $items_id]);
         echo "<div class='mb-3'><label class='form-label'>" . __('Start date') . "</label>";
@@ -335,7 +335,7 @@ JAVASCRIPT;
         // External forms keep deletion independent of unsaved/required edit fields.
         foreach ($delete_forms as $data) {
             echo "<form class='d-none' id='actualtime_delete_" . (int)$data['id'] . "' method='post' action='"
-                . Plugin::getWebDir('actualtime') . "/front/deletetimer.form.php' data-submit-once>";
+                . (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . "/front/deletetimer.form.php' data-submit-once>";
             self::deletionFields($itemtype, $items_id, $data);
             Html::closeForm();
         }
@@ -369,10 +369,10 @@ JAVASCRIPT;
             echo "<dt class='col-sm-3'>" . self::escapeHtml($label) . "</dt><dd class='col-sm-9'>" . self::escapeHtml($value) . "</dd>";
         }
         echo "</dl>";
-        echo "<form method='post' action='" . Plugin::getWebDir('actualtime') . "/front/deletetimer.form.php' data-submit-once>";
+        echo "<form method='post' action='" . (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . "/front/deletetimer.form.php' data-submit-once>";
         self::deletionFields($itemtype, $items_id, $timer);
         echo "<button type='submit' name='confirm_delete' value='1' class='btn btn-danger me-2'>" . __('Confirm deletion', 'actualtime') . "</button>";
-        echo "<a class='btn btn-secondary' data-actualtime-delete-cancel href='" . Plugin::getWebDir('actualtime')
+        echo "<a class='btn btn-secondary' data-actualtime-delete-cancel href='" . (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime')
             . "/ajax/changetimer.php?itemtype=" . rawurlencode($itemtype) . "&amp;task_id=" . $items_id . "'>" . __('Cancel') . "</a>";
         Html::closeForm();
         echo "</div>";
@@ -410,7 +410,7 @@ JAVASCRIPT;
                 KEY `users_id` (`users_id`)
             ) ENGINE=InnoDB  DEFAULT CHARSET={$default_charset}
             COLLATE={$default_collation} ROW_FORMAT=DYNAMIC;";
-            $DB->doQueryOrDie($query, $DB->error());
+            $DB->doQuery($query);
         }
     }
 }

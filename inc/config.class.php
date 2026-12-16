@@ -38,7 +38,7 @@ if (!defined('GLPI_ROOT')) {
  */
 class PluginActualtimeConfig extends CommonDBTM
 {
-    public static $rightname = 'config';
+    public static string $rightname = 'config';
 
     private static $instance = null;
 
@@ -263,7 +263,7 @@ class PluginActualtimeConfig extends CommonDBTM
                 PRIMARY KEY (`id`)
             ) ENGINE=InnoDB DEFAULT CHARSET={$default_charset}
             COLLATE={$default_collation} ROW_FORMAT=DYNAMIC;";
-            $DB->doQueryOrDie($query, $DB->error());
+            $DB->doQuery($query);
             $config->add([
                 'id' => 1,
                 'displayinfofor' => 0,

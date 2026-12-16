@@ -1,6 +1,6 @@
 # ActualTime London — cronômetros e apontamentos
 
-Base: **ActualTime 3.2.0 / GLPI 10.0.x**. Versão desta entrega: **3.2.7-london.2**.
+Base: **ActualTime 3.2.0 / GLPI 10.0.x**. Versão desta entrega: **3.3.0-london.1** para GLPI 12.0.3 com PHP 8.3 ou superior.
 Projeto original e créditos: [TICGAL/ActualTime](https://github.com/ticgal/actualtime).
 Mantida a licença AGPL v3 ou posterior.
 

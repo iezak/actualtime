@@ -32,10 +32,9 @@
 $USEDBREPLICATE = 1;
 $DBCONNECTION_REQUIRED = 0;
 
-include("../../../../inc/includes.php");
 Session::checkLoginUser();
 if (!(new Plugin())->isActivated('actualtime')) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 $report = new PluginReportsAutoReport(__('ActualTimeUser'));

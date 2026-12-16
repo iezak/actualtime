@@ -220,7 +220,7 @@ resetFixture();
 $DB->beginTransaction();
 $commits = $DB->commitCount;
 check(PluginActualtimeManualtimer::withTaskLock(TicketTask::class, 10, fn() => 123) === 123, 'Task lock can participate in a caller transaction');
-check($DB->inTransaction() && $DB->commitCount === $commits && $DB->beginCount === 1, 'Nested lock does not commit or reopen the caller transaction');
+check($DB->inTransaction() && $DB->commitCount === $commits + 1 && $DB->beginCount === 2, 'Nested lock releases only its savepoint');
 $DB->rollBack();
 
 echo "OK: $checks regression checks (creation, editing and native controls; no real database).\n";

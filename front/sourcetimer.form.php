@@ -30,7 +30,6 @@
  */
 
 // GLPI validates the CSRF token in this bootstrap.
-include("../../../inc/includes.php");
 
 Session::checkLoginUser();
 $itemtype = $_POST['itemtype'] ?? null;
@@ -41,7 +40,7 @@ if (
     || !(new Plugin())->isActivated('actualtime')
     || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)
 ) {
-    Html::displayRightError();
+    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 $task_id = (int)$task_id;
@@ -61,4 +60,4 @@ try {
     }
 }
 
-Html::redirect(Plugin::getWebDir('actualtime') . '/ajax/changetimer.php?itemtype=' . rawurlencode($itemtype) . '&task_id=' . $task_id);
+Html::redirect((($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . '/ajax/changetimer.php?itemtype=' . rawurlencode($itemtype) . '&task_id=' . $task_id);
