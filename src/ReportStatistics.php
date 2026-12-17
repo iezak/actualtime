@@ -8,8 +8,48 @@
 
 namespace GlpiPlugin\Actualtime;
 
+use CommonITILObject;
+
 final class ReportStatistics
 {
+    public static function parentTotals(CommonITILObject $parent): array
+    {
+        global $DB;
+        $now = time();
+        $type = $parent->getTaskClass();
+        $total = 0;
+        $technicians = [];
+        foreach ($DB->request([
+            'FROM' => $type::getTable(),
+            'WHERE' => [$parent->getForeignKeyField() => $parent->getID()],
+        ]) as $task) {
+            $visible = Task::getAuthorizedTask($type, $task['id'], READ) !== null;
+            $assigned = (int) $task['users_id_tech'];
+            if ($visible) {
+                $technicians[$assigned] ??= ['total' => 0, 'actual_total' => 0];
+                $technicians[$assigned]['total'] += (int) $task['actiontime'];
+            }
+            foreach ($DB->request([
+                'FROM' => Task::getTable(),
+                'WHERE' => ['itemtype' => $type, 'items_id' => (int) $task['id'], 'NOT' => ['actual_begin' => null]],
+            ]) as $timer) {
+                $duration = max(0, (int) $timer['actual_actiontime']);
+                if ($timer['actual_end'] === null) {
+                    $begin = strtotime($timer['actual_begin']);
+                    $duration = $begin === false ? 0 : max(0, $now - $begin);
+                }
+                $total += $duration;
+                if ($visible) {
+                    $author = (int) $timer['users_id'];
+                    $technicians[$author] ??= ['total' => 0, 'actual_total' => 0];
+                    $technicians[$author]['actual_total'] += $duration;
+                }
+            }
+        }
+        ksort($technicians);
+        return ['actual_total' => $total, 'technicians' => $technicians];
+    }
+
     private static function differencePercentSql(string $planned, string $actual): string
     {
         return "CONCAT(CASE WHEN $planned > 0 THEN ROUND(100.0 * ($planned - $actual) / $planned, 2) ELSE 0 END, '%')";

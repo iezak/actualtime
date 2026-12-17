@@ -31,27 +31,18 @@
 
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use GlpiPlugin\Actualtime\Sourcetimer;
-use GlpiPlugin\Actualtime\Task;
+use GlpiPlugin\Actualtime\ManualTimerEditor;
 
 header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
 
 Session::checkLoginUser();
 
-if (isset($_REQUEST["itemtype"]) && isset($_REQUEST["task_id"])) {
-    if (Sourcetimer::checkItemtypeRight($_REQUEST["itemtype"])) {
-        if (Task::getAuthorizedTask($_REQUEST["itemtype"], $_REQUEST["task_id"], READ) === null) {
-            throw new AccessDeniedHttpException();
-        }
-        Html::popHeader(
-            Sourcetimer::getTypeName(1),
-            Sourcetimer::getFormURL(),
-            true,
-            'actualtime',
-            'sourcetimer',
-        );
-        $source = new Sourcetimer();
-        $source->modalForm($_REQUEST["itemtype"], (int) $_REQUEST["task_id"]);
-        Html::popFooter();
-    }
+$itemtype = $_GET['itemtype'] ?? null;
+$task_id = $_GET['task_id'] ?? null;
+if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !Plugin::isPluginActive('actualtime') || !Sourcetimer::canModify($itemtype, $task_id)) {
+    throw new AccessDeniedHttpException();
 }
+Html::popHeader(__('Modify timers', 'actualtime'), Sourcetimer::getFormURL(), true, 'actualtime', 'sourcetimer');
+ManualTimerEditor::show($itemtype, (int) $task_id);
+Html::popFooter();

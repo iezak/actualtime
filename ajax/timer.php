@@ -32,7 +32,7 @@
 use Glpi\Application\View\TemplateRenderer;
 use Glpi\Exception\Http\AccessDeniedHttpException;
 use Glpi\RichText\UserMention;
-use GlpiPlugin\Actualtime\Config;
+use GlpiPlugin\Actualtime\TimerState;
 use GlpiPlugin\Actualtime\Task;
 
 header("Content-Type: text/html; charset=UTF-8");
@@ -45,7 +45,8 @@ if (Session::getLoginUserID() === false || !isset($_SESSION['glpiactiveprofile']
 
 /** @var \Glpi\Config\ConfigContainer $CFG_GLPI */
 global $CFG_GLPI;
-if (isset($_POST["action"])) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST["action"])) {
+    header('Content-Type: application/json; charset=UTF-8');
     $task_id = (int) ($_POST["task_id"] ?? 0);
     $itemtype = $_POST["itemtype"] ?? '';
     if ($task_id <= 0 || !Task::isAllowedItemtype($itemtype)) {
@@ -70,69 +71,31 @@ if (isset($_POST["action"])) {
             http_response_code(400);
             exit;
     }
-} elseif (isset($_GET["footer"])) {
-    // Base function for all general stuff in javascript
-    // Translations
-    $result = [];
-    $result['rand']         = mt_rand();
-    //TRANS: d is a symbol for days in a time (displays: 3d)
-    $result['symb_d']       = __("%dd", "actualtime");
-    $result['symb_day']     = _n("%d day", "%d days", 1);
-    $result['symb_days']    = _n("%d day", "%d days", 2);
-    //TRANS: h is a symbol for hours in a time (displays: 3h)
-    $result['symb_h']       = __("%dh", "actualtime");
-    $result['symb_hour']    = _n("%d hour", "%d hours", 1);
-    $result['symb_hours']   = _n("%d hour", "%d hours", 2);
-    //TRANS: min is a symbol for minutes in a time (displays: 3min)
-    $result['symb_min']     = __("%dmin", "actualtime");
-    $result['symb_minute']  = _n("%d minute", "%d minutes", 1);
-    $result['symb_minutes'] = _n("%d minute", "%d minutes", 2);
-    //TRANS: s is a symbol for seconds in a time (displays: 3s)
-    $result['symb_s']       = __("%ds", "actualtime");
-    $result['symb_second']  = _n("%d second", "%d seconds", 1);
-    $result['symb_seconds'] = _n("%d second", "%d seconds", 2);
-    $result['text_warning'] = __('Warning');
-    $result['text_pause']   = "<i class='ti ti-player-pause'></i>";
-    $result['text_restart'] = "<i class='ti ti-player-track-next'></i>";
-    $result['text_done']    = __('Done');
-    // Current user active task. Data to timer popup
-    $config = Config::getInstance();
-    if ($config->showTimerPopup()) {
-        // popup_div exists only if settings allow display pop-up timer
-        $popup_div = "<div id='actualtime_popup'>" . __("Timer started on", 'actualtime');
-        $popup_div .= " <a onclick='window.actualTime.showTaskForm(event)' href='%l'>%n #%t</a> -> <span></span></div>";
-        $result['popup_div'] = $popup_div;
-        $task_id = Task::getTask(Session::getLoginUserID());
-        if ($task_id) {
-            // Only if timer is active
-            $result['task_id'] = $task_id;
-            $result['itemtype'] = Task::getItemtype(Session::getLoginUserID());
-            $task = getItemForItemtype($result['itemtype']);
-            $parent = Task::getParentItem($task);
-            $result['parent_id'] = Task::getParent(Session::getLoginUserID());
-            $parent->getFromDB($result['parent_id']);
-            $result['link'] = Task::getRedirectURL($parent, (int) $result['parent_id']);
-            $result['name'] = $parent->getTypeName(1);
-            $result['time'] = abs(Task::totalEndTime($task_id, $result['itemtype']));
-        }
-    }
-    echo json_encode($result);
-} elseif (isset($_GET['showform'])) {
-    // For modal windows
-    $task_id = Task::getTask(Session::getLoginUserID());
-    $itemtype = Task::getItemtype(Session::getLoginUserID());
-    if ($task_id == 0 || $itemtype == '') {
-        exit;
-    }
-    $item = getItemForItemtype($itemtype);
-    if (!$item->can($task_id, READ)) {
+} elseif (isset($_GET['segments'])) {
+    $type = $_GET['itemtype'] ?? null;
+    $task_id = $_GET['task_id'] ?? null;
+    try {
+        TimerState::taskContext($type, $task_id);
+    } catch (InvalidArgumentException | RuntimeException $error) {
         throw new AccessDeniedHttpException();
     }
-    $parent = Task::getParentItem($item);
-    $parent_id = Task::getParent(Session::getLoginUserID());
-    if ($parent === null || !$parent->getFromDB($parent_id)) {
-        exit;
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['segment' => Task::getSegment((int) $task_id, $type)]);
+} elseif (isset($_GET['footer'])) {
+    $raw = $_GET['watch'] ?? '';
+    $watch = is_string($raw) && strlen($raw) <= 16384 ? json_decode($raw, true) : [];
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(TimerState::footerData(is_array($watch) ? $watch : []));
+} elseif (isset($_GET['showform'])) {
+    $task_id = $_GET['task_id'] ?? null;
+    $itemtype = $_GET['itemtype'] ?? null;
+    try {
+        ['task' => $item, 'parent' => $parent] = TimerState::taskContext($itemtype, $task_id);
+    } catch (InvalidArgumentException | RuntimeException $error) {
+        throw new AccessDeniedHttpException();
     }
+    $task_id = $item->getID();
+    $parent_id = $parent->getID();
     echo  "<div class='modal-header'>";
     echo "<h4 class='modal-title'>" . __s('Update of a task') . "</h4>";
     echo "<button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='" . __s("Close") . "'>";
@@ -155,7 +118,7 @@ if (isset($_POST["action"])) {
         ]);
     } else {
         // Project task
-        $item->showForm($task_id, ['parent' => $parent]);
+        $item->showForm($task_id, $item instanceof PlanningExternalEvent ? [] : ['parent' => $parent]);
     }
     echo "</div>";
 }

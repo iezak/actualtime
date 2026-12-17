@@ -43,6 +43,7 @@ use Html;
 use Log;
 use Migration;
 use Planning;
+use PlanningExternalEvent;
 use Plugin;
 use ProblemTask;
 use Project;
@@ -65,6 +66,7 @@ class Task extends CommonDBTM
         'ChangeTask',
         'ProblemTask',
         'ProjectTask',
+        PlanningExternalEvent::class,
     ];
 
     /**
@@ -93,6 +95,9 @@ class Task extends CommonDBTM
         }
         $task = getItemForItemtype($itemtype);
         if (!$task instanceof CommonDBTM || !$task->can((int) $task_id, $right)) {
+            return null;
+        }
+        if ($task instanceof PlanningExternalEvent && !PlanningTimers::canRead($task)) {
             return null;
         }
 
@@ -149,7 +154,8 @@ class Task extends CommonDBTM
         if ($origin == self::AUTO && self::isAllowedItemtype($itemtype)) {
             return null;
         }
-        if (self::getAuthorizedTask($itemtype, $task_id, UPDATE) === null) {
+        $task = self::getAuthorizedTask($itemtype, $task_id, UPDATE);
+        if ($task === null || ($task instanceof PlanningExternalEvent && !TimerState::canControl($task))) {
             return [
                 'type'    => 'warning',
                 'message' => __("You don't have permission to perform this action."),
@@ -183,8 +189,11 @@ class Task extends CommonDBTM
      * @param  mixed $task
      * @return CommonITILObject|Project|null
      */
-    public static function getParentItem(mixed $task): CommonITILObject|Project|null
+    public static function getParentItem(mixed $task): CommonITILObject|Project|PlanningExternalEvent|null
     {
+        if ($task instanceof PlanningExternalEvent) {
+            return $task;
+        }
         if ($task instanceof CommonITILTask) {
             return getItemForItemtype($task->getItilObjectItemType());
         }
@@ -192,6 +201,11 @@ class Task extends CommonDBTM
             return new Project();
         }
         return null;
+    }
+
+    private static function parentId(CommonDBTM $task, CommonDBTM $parent): int
+    {
+        return $task instanceof PlanningExternalEvent ? $task->getID() : (int) $task->getField($parent->getForeignKeyField());
     }
 
     /**
@@ -369,6 +383,15 @@ class Task extends CommonDBTM
         global $DB;
 
         $item = $params['item'];
+        if ($item instanceof PlanningExternalEvent) {
+            if (!$item->getID() || !PlanningTimers::canRead($item) || !empty($item->fields['background'])) {
+                return;
+            }
+            $state = TimerState::taskState($item->getType(), $item->getID());
+            self::renderTimerBlock($item, $state['can_control'], !$state['done'] && ($state['active'] || $state['can_start']), true, false);
+            PlanningTimers::showEditor($item);
+            return;
+        }
         if (!$item instanceof CommonITILTask && !$item instanceof ProjectTask) {
             return;
         }
@@ -426,7 +449,7 @@ class Task extends CommonDBTM
             && !(($config->fields['planned_task'] ?? 0) && !is_null($item->fields['real_start_date']) && $item->fields['real_start_date'] > date("Y-m-d H:i:s"));
         if ($can_run || Session::getCurrentInterface() == "central" || $config->showInHelpdesk()) {
             $show_modify_link = Sourcetimer::checkItemtypeRight($itemtype)
-                && countElementsInTable(self::getTable(), ['items_id' => $task_id, 'itemtype' => $itemtype, 'NOT' => ['actual_end' => null]]) > 0
+
                 && Sourcetimer::canModify($itemtype, $task_id);
             self::renderTimerBlock($item, $can_run, $runnable, true, $show_modify_link);
         }
@@ -759,31 +782,14 @@ class Task extends CommonDBTM
      */
     public static function showStats(CommonITILObject $parent): void
     {
-        /** @var \DBmysql $DB */
-        global $DB;
-
         $config = Config::getInstance();
         if (
             (Session::getCurrentInterface() == "central")
             || $config->showInHelpdesk()
         ) {
             $total_time = $parent->getField('actiontime');
-            $itemtype = $parent->getTaskClass();
-            $tasktable = $itemtype::getTable();
-            $parent_id = $parent->getID();
-            $actual_totaltime = 0;
-            $query = [
-                'SELECT' => [
-                    $tasktable . '.id',
-                ],
-                'FROM' => $tasktable,
-                'WHERE' => [
-                    $parent->getForeignKeyField() => $parent_id,
-                ],
-            ];
-            foreach ($DB->request($query) as $id => $row) {
-                $actual_totaltime += self::totalEndTime($row['id'], $itemtype);
-            }
+            $totals = ReportStatistics::parentTotals($parent);
+            $actual_totaltime = $totals['actual_total'];
             $html = "<table class='tab_cadre_fixe'>";
             $html .= "<tr><th colspan='2'>ActualTime</th></tr>";
 
@@ -810,59 +816,8 @@ class Task extends CommonDBTM
             $html .= "<tr><th colspan='5'>ActualTime - " . __("Technician") . "</th></tr>";
             $html .= "<tr><th>" . __("Technician") . "</th><th>" . __("Total duration") . "</th><th>ActualTime - " . __("Total duration") . "</th><th>" . __("Duration Diff", "actualtime") . "</th><th>" . __("Duration Diff", "actualtime") . " (%)</th></tr>";
 
-            $query = [
-                'SELECT' => [
-                    'actiontime',
-                    'id',
-                    'users_id_tech',
-                ],
-                'FROM' => $tasktable,
-                'WHERE' => [
-                    $parent->getForeignKeyField() => $parent_id,
-                ],
-                'ORDER' => 'users_id_tech',
-            ];
-            $list = [];
-            foreach ($DB->request($query) as $id => $row) {
-                // SEC-04: the per-technician breakdown only counts tasks the reader can see (private
-                // tasks need SEEPRIVATE). The totals above stay as core already shows them
-                $task_item = getItemForItemtype($itemtype);
-                if (!$task_item->getFromDB($row['id']) || !$task_item->canViewItem()) {
-                    continue;
-                }
-                $list[$row['users_id_tech']]['name'] = htmlescape(getUserName($row['users_id_tech']));
-                if (isset($list[$row['users_id_tech']]['total'])) {
-                    $list[$row['users_id_tech']]['total'] += $row['actiontime'];
-                } else {
-                    $list[$row['users_id_tech']]['total'] = $row['actiontime'];
-                }
-                $qtime = [
-                    'SELECT' => [
-                        'SUM' => 'actual_actiontime AS actual_total',
-                    ],
-                    'FROM' => self::getTable(),
-                    'WHERE' => [
-                        'items_id' => $row['id'],
-                        'itemtype' => $itemtype,
-                    ],
-                ];
-                $req = $DB->request($qtime);
-                if ($time = $req->current()) {
-                    $actualtotal = $time['actual_total'];
-                } else {
-                    $actualtotal = 0;
-                }
-
-                if (isset($list[$row['users_id_tech']]['actual_total'])) {
-                    $list[$row['users_id_tech']]['actual_total'] += $actualtotal;
-                } else {
-                    $list[$row['users_id_tech']]['actual_total'] = $actualtotal;
-                }
-            }
-
-            foreach ($list as $key => $value) {
-                $html .= "<tr class='tab_bg_2'><td>" . $value['name'] . "</td>";
-
+            foreach ($totals['technicians'] as $user => $value) {
+                $html .= "<tr class='tab_bg_2'><td>" . htmlescape(getUserName($user)) . "</td>";
                 $html .= "<td>" . Html::timestampToString($value['total']) . "</td>";
 
                 $html .= "<td>" . Html::timestampToString($value['actual_total']) . "</td>";
@@ -980,6 +935,9 @@ JAVASCRIPT;
      */
     public static function preUpdate(CommonDBTM $item): CommonDBTM
     {
+        if ($item instanceof PlanningExternalEvent) {
+            return PlanningTimers::preUpdate($item);
+        }
         /** @var \DBmysql $DB */
         global $DB;
 
@@ -1160,7 +1118,7 @@ JAVASCRIPT;
                 continue;
             }
             $task = getItemForItemtype($row['itemtype']);
-            if (!$task->getFromDB($row['items_id']) || !$task->canViewItem()) {
+            if (self::getAuthorizedTask($row['itemtype'], $row['items_id'], READ) === null || !$task->getFromDB($row['items_id'])) {
                 continue;
             }
 
@@ -1177,7 +1135,7 @@ JAVASCRIPT;
             if ($parent === null) {
                 continue;
             }
-            $url_id = $task->fields[$parent->getForeignKeyField()];
+            $url_id = self::parentId($task, $parent);
             if (!$options['genical']) {
                 $interv[$key]["url"] = $parent::getFormURLWithID($url_id);
             } else {
@@ -1188,7 +1146,7 @@ JAVASCRIPT;
                 "?action=edit_event_form" .
                 "&itemtype=" . $task->getType() .
                 "&parentitemtype=" . $parent::getType() .
-                "&parentid=" . $task->fields[$parent->getForeignKeyField()] .
+                "&parentid=" . $url_id .
                 "&id=" . $row['items_id'] .
                 "&url=" . $interv[$key]["url"];
 
@@ -1323,7 +1281,7 @@ JAVASCRIPT;
                         $task = new $itemtype();
                         if ($task->getFromDB($task_id) && ($parent = self::getParentItem($task)) !== null) {
                             $result['parent_type'] = $parent::getType();
-                            $result['parent_id'] = (int) $task->getField($parent->getForeignKeyField());
+                            $result['parent_id'] = self::parentId($task, $parent);
                         }
                     }
                 }
@@ -1348,6 +1306,15 @@ JAVASCRIPT;
                 ]);
             } catch (Throwable $error) {
                 \Toolbox::logInFile('php-errors', 'ActualTime timer hook: ' . $error->getMessage() . "\n");
+            }
+            if ($origin !== self::AUTO) {
+                try {
+                    $result['runtime'] = TimerState::taskState($itemtype, $task_id);
+                    $result['task_id'] = $task_id;
+                    $result['itemtype'] = $itemtype;
+                } catch (\InvalidArgumentException | \RuntimeException $error) {
+                    // An authorized write does not imply permission to read the resulting item.
+                }
             }
         }
         return $result;
@@ -1419,7 +1386,7 @@ JAVASCRIPT;
             return $result;
         }
         if (isset($task->fields['state'])) {
-            if ($task->getField('state') != Planning::TODO) {
+            if ($task instanceof PlanningExternalEvent ? (int) $task->getField('state') === Planning::DONE : $task->getField('state') != Planning::TODO) {
                 $result['message'] = __("Task completed.");
                 return $result;
             }
@@ -1443,7 +1410,11 @@ JAVASCRIPT;
             }
         }
 
-        if (isset($task->fields['users_id_tech'])) {
+        if ($task instanceof PlanningExternalEvent) {
+            if (!TimerState::canControl($task)) {
+                return ['type' => 'warning', 'message' => __("You don't have permission to perform this action.")];
+            }
+        } elseif (isset($task->fields['users_id_tech'])) {
             if (Session::getLoginUserID() != $task->fields['users_id_tech']) {
                 $result['message'] = __("Technician not in charge of the task", 'actualtime');
                 return $result;
@@ -1467,7 +1438,7 @@ JAVASCRIPT;
         }
 
         $parent = self::getParentItem($task);
-        if ($parent === null || ($parent_id = (int) $task->getField($parent->getForeignKeyField())) <= 0) {
+        if ($parent === null || ($parent_id = self::parentId($task, $parent)) <= 0) {
             return ['type' => 'warning', 'message' => __("Item not found")];
         }
         if (!$DB->insert(
@@ -1495,7 +1466,7 @@ JAVASCRIPT;
         ];
 
         $gapp_push_class = self::getIntegrationClass('gappextended', 'Push');
-        if ($gapp_push_class !== null) {
+        if ($itemtype !== PlanningExternalEvent::class && $gapp_push_class !== null) {
             $gapp_push_class::sendActualtime(
                 $parent_id,
                 $task_id,
@@ -1539,7 +1510,7 @@ JAVASCRIPT;
 
         $config = Config::getInstance();
         if (self::checkTimerActive($task_id, $itemtype)) {
-            if (self::checkUser($task_id, $itemtype, Session::getLoginUserID())) {
+            if (self::checkUser($task_id, $itemtype, Session::getLoginUserID()) || ($origin === self::AUTO && $itemtype === PlanningExternalEvent::class)) {
                 $actual_begin = self::getActualBegin($task_id, $itemtype);
                 $seconds = (strtotime(date("Y-m-d H:i:s")) - strtotime($actual_begin));
                 $actualtime = new self();
@@ -1569,7 +1540,7 @@ JAVASCRIPT;
                     ],
                 );
 
-                if ($config->autoUpdateDuration()) {
+                if ($itemtype !== PlanningExternalEvent::class && $config->autoUpdateDuration()) {
                     $task = new $itemtype();
                     $task->getFromDB($task_id);
 
@@ -1601,7 +1572,7 @@ JAVASCRIPT;
 
                 $gapp_push_class = self::getIntegrationClass('gappextended', 'Push');
                 $gapp_timer_class = self::getIntegrationClass('gappextended', 'Timer');
-                if ($gapp_push_class !== null && $gapp_timer_class !== null) {
+                if ($itemtype !== PlanningExternalEvent::class && $gapp_push_class !== null && $gapp_timer_class !== null) {
                     $task = new $itemtype();
                     $task->getFromDB($task_id);
                     if (is_a($task, CommonDBChild::class, true)) {
@@ -1709,7 +1680,7 @@ JAVASCRIPT;
                 $input['id'] = $task_id;
                 $input['state'] = Planning::DONE;
                 $input['plugin_actualtime'] = true;
-                if ($config->autoUpdateDuration()) {
+                if ($itemtype !== PlanningExternalEvent::class && $config->autoUpdateDuration()) {
                     $totalendtime = Task::totalEndTime($task_id, $itemtype);
                     $time_step = $CFG_GLPI["time_step"] * MINUTE_TIMESTAMP;
                     $ceil = $time_step > 0
@@ -1721,7 +1692,9 @@ JAVASCRIPT;
                         $input['effective_duration'] = $ceil;
                     }
                 }
-                $task->update($input);
+                if (!$task->update($input)) {
+                    throw new \RuntimeException(__('Could not complete the task.'));
+                }
 
                 $result = [
                     'message'   => __("Timer completed", 'actualtime'),
@@ -1734,7 +1707,7 @@ JAVASCRIPT;
 
                 $gapp_push_class = self::getIntegrationClass('gappextended', 'Push');
                 $gapp_timer_class = self::getIntegrationClass('gappextended', 'Timer');
-                if ($gapp_push_class !== null && $gapp_timer_class !== null) {
+                if ($itemtype !== PlanningExternalEvent::class && $gapp_push_class !== null && $gapp_timer_class !== null) {
                     if (is_a($task, CommonDBChild::class, true)) {
                         $parent = $task::$itemtype;
                     } else {
@@ -1769,11 +1742,15 @@ JAVASCRIPT;
         } else {
             $task = new $itemtype();
             $task->getFromDB($task_id);
+            if ($task instanceof PlanningExternalEvent
+                && ((int) $task->getField('state') === Planning::DONE || self::totalEndTime($task_id, $itemtype) === 0)) {
+                return ['type' => 'warning', 'message' => __("The task had not been initialized", 'actualtime')];
+            }
             $input['id'] = $task_id;
             $input['state'] = Planning::DONE;
             $input['pending'] = 0;
             $input['plugin_actualtime'] = true;
-            if ($config->autoUpdateDuration()) {
+            if ($itemtype !== PlanningExternalEvent::class && $config->autoUpdateDuration()) {
                 $totalendtime = Task::totalEndTime($task_id, $itemtype);
                 $time_step = $CFG_GLPI["time_step"] * MINUTE_TIMESTAMP;
                 $ceil = $time_step > 0
@@ -1785,7 +1762,9 @@ JAVASCRIPT;
                     $input['effective_duration'] = $ceil;
                 }
             }
-            $task->update($input);
+            if (!$task->update($input)) {
+                throw new \RuntimeException(__('Could not complete the task.'));
+            }
 
             $result = [
                 'message'   => __("Timer completed", 'actualtime'),

@@ -50,6 +50,7 @@ class Sourcetimer extends CommonDBTM
     public const CHANGE     = 2048;
     public const PROJECT    = 4096;
     public const PROBLEM    = 8192;
+    public const PLANNING   = 16384;
 
     /**
      * getRights
@@ -65,6 +66,7 @@ class Sourcetimer extends CommonDBTM
                 self::CHANGE    => __('Modify changes', 'actualtime'),
                 self::PROJECT   => __('Modify projects', 'actualtime'),
                 self::PROBLEM   => __('Modify problems', 'actualtime'),
+                self::PLANNING  => __('Modify planning timers', 'actualtime'),
             ];
         }
         return [];
@@ -79,6 +81,8 @@ class Sourcetimer extends CommonDBTM
     public static function checkItemtypeRight(mixed $itemtype): bool
     {
         switch ($itemtype) {
+            case \PlanningExternalEvent::class:
+                return Session::haveRight(self::$rightname, self::PLANNING);
             case 'TicketTask':
                 return Session::haveRight(self::$rightname, self::TICKET);
             case 'ChangeTask':
@@ -105,11 +109,13 @@ class Sourcetimer extends CommonDBTM
         global $DB;
 
         $task = Task::getAuthorizedTask($itemtype, $items_id, UPDATE);
-        if ($task === null) {
+        if ($task === null || !self::checkItemtypeRight($itemtype) || Task::getAuthorizedTask($itemtype, $items_id, READ) === null) {
             return false;
         }
 
         switch ($itemtype) {
+            case \PlanningExternalEvent::class:
+                return empty($task->fields['background']);
             case 'TicketTask':
             case 'ChangeTask':
             case 'ProblemTask':
@@ -163,18 +169,7 @@ class Sourcetimer extends CommonDBTM
             return;
         }
         $itemtype = $item->getType();
-        if (!self::checkItemtypeRight($itemtype)) {
-            return;
-        }
-        $count = countElementsInTable(
-            Task::getTable(),
-            [
-                'items_id'  => $item->getID(),
-                'itemtype'  => $itemtype,
-                'NOT'       => ['actual_end' => null],
-            ],
-        );
-        if ($count == 0) {
+        if ($itemtype === \PlanningExternalEvent::class || !self::checkItemtypeRight($itemtype)) {
             return;
         }
 
@@ -185,17 +180,17 @@ class Sourcetimer extends CommonDBTM
         $task_id = $item->getID();
 
         $html = "<div class='dropdown ms-2'>";
-        $html .= "<a href='#' data-bs-toggle='modal' data-bs-target='#add_time_{$task_id}'>";
+        $html .= "<a href='#' data-bs-toggle='modal' data-bs-target='#add_time_{$itemtype}_{$task_id}'>";
         $html .= "<span class='ti ti-calendar-plus control_item' title='" . __s("Modify timers", "actualtime") . "'></span>";
         $html .= "</a></div>";
         $task_selector = jsescape("div[data-itemtype='{$itemtype}'][data-items-id='{$task_id}'] div.timeline-item-buttons");
         $html_js = json_encode($html, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
         echo Html::scriptBlock("$(function() { $('{$task_selector}').prepend({$html_js}); });");
         echo Ajax::createIframeModalWindow(
-            'add_time_' . $task_id,
+            'add_time_' . $itemtype . '_' . $task_id,
             $CFG_GLPI['url_base'] . "/plugins/actualtime/ajax/changetimer.php?itemtype=" . $itemtype . "&task_id=" . $task_id,
             [
-                'reloadonclose' => true,
+                'reloadonclose' => false,
                 'title'         => __('Modify timers', 'actualtime'),
                 'height'        => '700',
             ],

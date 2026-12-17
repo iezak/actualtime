@@ -36,7 +36,7 @@ use GlpiPlugin\Actualtime\Profile as ActualtimeProfile;
 use GlpiPlugin\Actualtime\Running;
 use GlpiPlugin\Actualtime\Task;
 
-define('PLUGIN_ACTUALTIME_VERSION', '5.0.1');
+define('PLUGIN_ACTUALTIME_VERSION', '5.0.1-london.1');
 
 // Minimal GLPI version, inclusive
 define("PLUGIN_ACTUALTIME_MIN_GLPI", "12.0.0");
@@ -102,6 +102,7 @@ function plugin_init_actualtime(): void
             ChangeTask::class   => 'plugin_actualtime_item_update',
             ProblemTask::class  => 'plugin_actualtime_item_update',
             ProjectTask::class  => 'plugin_actualtime_item_update',
+            PlanningExternalEvent::class => 'plugin_actualtime_item_update',
         ];
 
         $PLUGIN_HOOKS[Hooks::ITEM_DELETE]['actualtime'] = [
@@ -116,6 +117,7 @@ function plugin_init_actualtime(): void
             ChangeTask::class   => 'plugin_actualtime_item_purge',
             ProblemTask::class  => 'plugin_actualtime_item_purge',
             ProjectTask::class  => 'plugin_actualtime_item_purge',
+            PlanningExternalEvent::class => 'plugin_actualtime_item_purge',
         ];
 
         $PLUGIN_HOOKS[Hooks::PRE_ITEM_ADD]['actualtime'] = [

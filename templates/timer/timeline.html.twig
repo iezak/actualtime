@@ -32,8 +32,8 @@
 {% if show_box %}
     {% set box %}
         <span class="badge text-wrap ms-1 d-none d-md-block" style="color: {{ active ? 'red' : 'black' }};{{ is_modified ? ' font-style: italic;' : '' }}">
-            <i id="actualtime_faclock_{{ task_id }}_{{ rand }}" class="{{ time > 0 ? 'ti ti-clock' : '' }}"></i>
-            <span id="actualtime_timer_{{ task_id }}_box_{{ rand }}"></span>
+            <i id="actualtime_faclock_{{ itemtype }}_{{ task_id }}_{{ rand }}" class="{{ time > 0 ? 'ti ti-clock' : '' }}"></i>
+            <span data-actualtime-task="{{ itemtype }}:{{ task_id }}" id="actualtime_timer_{{ itemtype }}_{{ task_id }}_box_{{ rand }}"></span>
         </span>
     {% endset %}
     <div id="actualtime_anchor_{{ task_id }}_{{ rand }}"></div>
@@ -49,7 +49,7 @@
     {% endif %}
     {% set button %}
         <div class="ms-auto col-auto">
-            <button type="button" class="btn btn-icon btn-sm mt-1" id="actualtime_button_{{ task_id }}_1_{{ rand }}" action="{{ start.action }}"
+            <button type="button" class="btn btn-icon btn-sm mt-1" id="actualtime_button_{{ itemtype }}_{{ task_id }}_1_{{ rand }}" action="{{ start.action }}"
                     style="background-color: {{ start.color }}; color: white; width: 20px; height: 20px;" {{ start.disabled ? 'disabled' : '' }}>
                 <span class="d-none d-md-block"><i class="{{ start.icon }}"></i></span>
             </button>

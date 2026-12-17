@@ -1,0 +1,43 @@
+{% import 'components/form/fields_macros.html.twig' as fields %}
+{% set actions = root_doc ~ '/plugins/actualtime/front/' %}
+<div class="card-body">
+    <h3>{{ __('Add a manual timer', 'actualtime') }}</h3>
+    <form method="post" action="{{ actions }}manualtimer.form.php" data-submit-once>
+        <input type="hidden" name="itemtype" value="{{ itemtype }}">
+        <input type="hidden" name="items_id" value="{{ items_id }}">
+        {{ fields.datetimeField('manual_begin', draft.manual_begin|default(''), __('Start date'), {required: true, timestep: 1}) }}
+        {{ fields.datetimeField('manual_end', draft.manual_end|default(''), __('End date'), {required: true, timestep: 1}) }}
+        <p>{{ __('Technician') }}: {{ technician }}</p>
+        <button class="btn btn-primary" type="submit" name="add_manual" value="1">{{ __('Add a manual timer', 'actualtime') }}</button>
+    </form>
+</div>
+{% if stale_draft %}
+    <p class="alert alert-warning">{{ __('The timer changed. Review its current values before saving.', 'actualtime') }}</p>
+{% endif %}
+{% if timers %}
+<form method="post" action="{{ actions }}sourcetimer.form.php" data-submit-once>
+    <input type="hidden" name="itemtype" value="{{ itemtype }}">
+    <input type="hidden" name="items_id" value="{{ items_id }}">
+    {% for timer in timers %}
+        <div class="card-body border-top" data-actualtime-timer-id="{{ timer.id }}">
+            <h4>{{ __('Timer #%d', 'actualtime')|format(timer.id) }}</h4>
+            <input type="hidden" name="original_begin[{{ timer.id }}]" value="{{ timer.actual_begin }}">
+            <input type="hidden" name="original_end[{{ timer.id }}]" value="{{ timer.actual_end }}">
+            {{ fields.datetimeField('actual_begin[' ~ timer.id ~ ']', timer.draft_begin ?? timer.actual_begin, __('Start date'), {required: true, timestep: 1}) }}
+            {% if timer.actual_end is not null %}
+                {{ fields.datetimeField('actual_end[' ~ timer.id ~ ']', timer.draft_end ?? timer.actual_end, __('End date'), {required: true, timestep: 1}) }}
+                <button class="btn btn-outline-danger" type="submit" form="actualtime_delete_{{ timer.id }}" name="preview_delete" value="1">{{ __('Delete timer', 'actualtime') }}</button>
+            {% else %}
+                <input type="hidden" name="actual_end[{{ timer.id }}]" value="">
+                <p>{{ __('In progress') }}</p>
+            {% endif %}
+        </div>
+    {% endfor %}
+    <button class="btn btn-primary" type="submit" name="update" value="1">{{ _x('button', 'Save') }}</button>
+</form>
+{% endif %}
+{% for timer in timers|filter(timer => timer.actual_end is not null) %}
+    <form hidden id="actualtime_delete_{{ timer.id }}" method="post" action="{{ actions }}deletetimer.form.php" data-submit-once>
+        {% include '@actualtime/forms/london_timer_identity.html.twig' %}
+    </form>
+{% endfor %}

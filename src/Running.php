@@ -45,6 +45,7 @@ use Glpi\DBAL\QueryUnion;
 use Html;
 use Item_Project;
 use Location;
+use PlanningExternalEvent;
 use Problem;
 use ProblemTask;
 use Project;
@@ -323,7 +324,22 @@ JAVASCRIPT;
             ],
         ]);
 
-        $union = new QueryUnion([$queryticket, $querychange, $queryproblem, $queryproject]);
+        $eventtable = PlanningExternalEvent::getTable();
+        $queryevent = new QuerySubQuery([
+            'SELECT' => [$atable . '.*', $eventtable . '.id AS planning_event_id'],
+            'FROM' => $atable,
+            'INNER JOIN' => [
+                $eventtable => ['ON' => [
+                    $eventtable => 'id', $atable => 'items_id',
+                    ['AND' => [$atable . '.itemtype' => PlanningExternalEvent::class]],
+                ]],
+            ],
+            'WHERE' => [
+                'NOT' => [$atable . '.actual_begin' => null],
+                $atable . '.actual_end' => null,
+            ],
+        ]);
+        $union = new QueryUnion([$queryticket, $querychange, $queryproblem, $queryproject, $queryevent]);
 
         $iteratortime = $DB->request(['FROM' => $union]);
         $html = '';
@@ -344,6 +360,21 @@ JAVASCRIPT;
             foreach ($iteratortime as $key => $row) {
                 $task = getItemForItemtype($row['itemtype']);
                 if (!$task || !$task->getFromDB($row['items_id'])) {
+                    continue;
+                }
+                if ($task instanceof PlanningExternalEvent) {
+                    if (Task::getAuthorizedTask($row['itemtype'], $row['items_id'], READ) === null) {
+                        continue;
+                    }
+                    $user = new User();
+                    $user->getFromDB($row['users_id']);
+                    $html .= "<tr class='tab_bg_2'><td class='center'>";
+                    $html .= "<a href='" . htmlescape($user->getLinkURL()) . "'>" . htmlescape($user->getFriendlyName()) . "</a>";
+                    $html .= "</td><td class='center'>" . htmlescape(Entity::getFriendlyNameById($task->getEntityID())) . "</td>";
+                    $html .= "<td></td><td></td><td class='center'><a href='" . htmlescape($task->getLinkURL()) . "'>";
+                    $html .= htmlescape($task->fields['name']) . "</a></td><td class='center'>";
+                    $html .= Html::timestampToString(Task::totalEndTime($task->getID(), $task->getType())) . "</td></tr>";
+                    $nb_rows++;
                     continue;
                 }
                 if ($task instanceof CommonDBChild) {

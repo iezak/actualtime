@@ -1,0 +1,10 @@
+<div class="card-body" data-actualtime-delete-confirmation>
+    <h3>{{ __('Delete timer', 'actualtime') }} #{{ timer.id }}</h3>
+    <p>{{ __('Permanently delete this timer? Its dates and duration will remain in the item history.', 'actualtime') }}</p>
+    <p>{{ timer.actual_begin }} — {{ timer.actual_end }}</p>
+    <form method="post" action="{{ root_doc }}/plugins/actualtime/front/deletetimer.form.php" data-submit-once>
+        {% include '@actualtime/forms/london_timer_identity.html.twig' %}
+        <button class="btn btn-danger" name="confirm_delete" value="1">{{ __('Confirm deletion', 'actualtime') }}</button>
+        <a class="btn btn-secondary" href="{{ root_doc }}/plugins/actualtime/ajax/changetimer.php?{{ {itemtype: itemtype, task_id: items_id}|url_encode }}">{{ __('Cancel') }}</a>
+    </form>
+</div>

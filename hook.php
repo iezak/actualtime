@@ -235,6 +235,10 @@ function plugin_actualtime_preSolutionAdd(ITILSolution $solution): void
  */
 function plugin_actualtime_item_purge(CommonDBTM $item): void
 {
+    if ($item instanceof PlanningExternalEvent) {
+        \GlpiPlugin\Actualtime\PlanningTimers::purge($item);
+        return;
+    }
     /** @var \DBmysql $DB */
     global $DB;
 
