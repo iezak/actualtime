@@ -1,0 +1,1408 @@
+diff --git a/front/report.form.php b/front/report.form.php
+index 8f9b7dc..d79c4c8 100644
+--- a/front/report.form.php
++++ b/front/report.form.php
+@@ -29,7 +29,8 @@
+  --------------------------------------------------------------------------
+  */
+ 
+-include_once ("../../../inc/includes.php");
++global $DB, $LANG;
++
+ 
+ Session::checkRight('profile', READ);
+ 
+@@ -38,16 +39,17 @@ Plugin::load('reports', true);
+ Html::header(__('Reports plugin configuration', 'reports'), $_SERVER['PHP_SELF'], 'config',
+              'plugins');
+ 
+-require_once "../inc/profile.class.php";
++require_once dirname(__DIR__) . '/inc/profile.class.php';
+ 
+ $report='';
+-if (isset($_POST['report'])) {
++if (is_string($_POST['report'] ?? null) && preg_match('/^[a-z0-9_]+$/D', $_POST['report'])) {
+    $report=$_POST['report'];
+ }
+ 
+ $prof = new PluginReportsProfile();
+ 
+ if (isset($_POST['delete']) && $report) {
++   Session::checkRight('profile', UPDATE);
+    $profile_right = new ProfileRight;
+    $profile_right->deleteByCriteria(['name' => "plugin_reports_$report"]);
+    ProfileRight::addProfileRights(["plugin_reports_$report"]);
+@@ -66,8 +68,7 @@ echo "<tr><th>". __('Rights management by report', 'reports'). "</th></tr>\n";
+ 
+ echo "<tr class='tab_bg_1'><td>".__('Report', 'Reports', 1). "&nbsp; ";
+ 
+-$result = $DB->request('glpi_profiles',
+-                       ['FIELDS' => ['id', 'name'],
++$result = $DB->request(['FROM' => 'glpi_profiles', 'FIELDS' => ['id', 'name'],
+                         'ORDER'  => 'name']);
+ 
+ echo "<select name='report'>";
+diff --git a/hook.php b/hook.php
+index f18f218..350e723 100644
+--- a/hook.php
++++ b/hook.php
+@@ -33,15 +33,14 @@
+ function plugin_reports_install() {
+    global $DB;
+ 
+-   $migration = new Migration('1.15.0');
++   $migration = new Migration('1.16.0-london.1');
+ 
+    // config of doublon report is now in glpi_blacklists
+    If ($DB->tableExists("glpi_plugin_reports_doublons_backlists")) {
+ 
+-      if ($result = $DB->request('glpi_plugin_reports_doublons_backlists')) {
++      if ($result = $DB->request(['FROM' => 'glpi_plugin_reports_doublons_backlists'])) {
+          if (count($result) > 0) {
+             foreach ($result as $data) {
+-               $data = toolbox::addslashes_deep($data);
+                if ($data['type'] == 1) {
+                   $type = 2;
+                } else if ($data['type'] == 2) {
+@@ -49,11 +48,10 @@ function plugin_reports_install() {
+                } else {
+                   $type = $data['type'];
+                }
+-               $query = "INSERT INTO `glpi_blacklists`
+-                             (`type`, `name`, `value`, `comment`)
+-                          VALUES (".$type.", '".$data['addr']."', '".$data['addr']."',
+-                                  '".$data['comment']."')";
+-               $DB->queryOrDie($query, "0.90 config doublon in blacklist");
++               $DB->insert('glpi_blacklists', [
++                  'type' => (int) $data['type'], 'name' => $data['addr'],
++                  'value' => $data['addr'], 'comment' => $data['comment'],
++               ]);
+             }
+          }
+       }
+@@ -61,7 +59,7 @@ function plugin_reports_install() {
+    }
+ 
+    // No autoload when plugin is not activated
+-   include_once (Plugin::getPhpDir('reports')."/inc/profile.class.php");
++   require_once __DIR__ . '/inc/profile.class.php';
+ 
+    PluginReportsProfile::install($migration);
+ 
+@@ -76,11 +74,9 @@ function plugin_reports_uninstall() {
+    $migration = new Migration('1.15.0');
+ 
+    // No autoload when plugin is not activated (if dessactivation before uninstall)
+-   include_once (Plugin::getPhpDir('reports')."/inc/profile.class.php");
+-
+-   return PluginReportsProfile::uninstall($migration);
++   require_once __DIR__ . '/inc/profile.class.php';
+ 
++   PluginReportsProfile::uninstall($migration);
+    $migration->executeMigration();
+-
+    return true;
+ }
+diff --git a/inc/arraycriteria.class.php b/inc/arraycriteria.class.php
+index 3dcdfbd..a641fa1 100644
+--- a/inc/arraycriteria.class.php
++++ b/inc/arraycriteria.class.php
+@@ -46,7 +46,7 @@ class PluginReportsArrayCriteria extends PluginReportsDropdownCriteria {
+    function getSubName() {
+ 
+       $val = $this->getParameterValue();
+-      if (empty($val) || $val=='all') {
++      if (empty($val) || $val === 'all' || !array_key_exists($val, $this->choice)) {
+          return '';
+       }
+       return " " . sprintf(__('%1$s: %2$s'), $this->getCriteriaLabel(), $this->choice[$val]);
+@@ -66,9 +66,9 @@ class PluginReportsArrayCriteria extends PluginReportsDropdownCriteria {
+    public function getSqlCriteriasRestriction($link = 'AND') {
+ 
+       $val = $this->getParameterValue();
+-      if (empty($val) || ($val == 'all')) {
++      if (empty($val) || $val === 'all' || !array_key_exists($val, $this->choice)) {
+          return '';
+       }
+-      return $link . " " . $this->getSqlField() . "='$val' ";
++      return $link . " " . $this->getSqlField() . '=' . DBmysql::quoteValue($val);
+    }
+ }
+diff --git a/inc/autocriteria.class.php b/inc/autocriteria.class.php
+index c38f775..5399375 100644
+--- a/inc/autocriteria.class.php
++++ b/inc/autocriteria.class.php
+@@ -167,7 +167,7 @@ abstract class PluginReportsAutoCriteria {
+     * @return a where sql request
+    **/
+    public function getSqlCriteriasRestriction($link='AND') {
+-      return $link . " " . $this->getSqlField() . "='" . $this->parameters[$this->getName()] . "' ";
++      return $link . ' ' . $this->getSqlField() . '=' . DBmysql::quoteValue($this->getParameterValue());
+    }
+ 
+ 
+@@ -181,7 +181,7 @@ abstract class PluginReportsAutoCriteria {
+       $url = "";
+       foreach ($this->parameters as $parameter => $value) {
+          $url .= '&' .
+-         $parameter . '=' . $value;
++         rawurlencode($parameter) . '=' . rawurlencode((string) $value);
+       }
+       return $url;
+    }
+@@ -276,10 +276,10 @@ abstract class PluginReportsAutoCriteria {
+       foreach ($this->parameters as $parameter => $value) {
+ 
+          //Add GET & POST values in order to get pager & export working correctly
+-         if (isset($_GET[$parameter])) {
++         if (isset($_GET[$parameter]) && is_scalar($_GET[$parameter])) {
+             $_POST[$parameter] = $this->parameters[$parameter] = $_GET[$parameter];
+          } else {
+-            if (isset ($_POST[$parameter])) {
++            if (isset($_POST[$parameter]) && is_scalar($_POST[$parameter])) {
+                $this->parameters[$parameter] = $_POST[$parameter];
+             } else {
+                $_POST[$parameter] = $this->parameters[$parameter];
+diff --git a/inc/autoreport.class.php b/inc/autoreport.class.php
+index 4910543..6604181 100644
+--- a/inc/autoreport.class.php
++++ b/inc/autoreport.class.php
+@@ -44,6 +44,7 @@ class PluginReportsAutoReport {
+    private $group_by        = [];
+    private $columns_mapping = [];
+    private $sql             = "";
++   private string $plug;
+    private $name            = "";
+    private $subname         = "";
+    private $cpt             = 0;
+@@ -53,9 +54,14 @@ class PluginReportsAutoReport {
+    function __construct($title='') {
+ 
+ 
+-      preg_match('@/(plugins|marketplace)/(.*)/report/(.*)/@', $_SERVER['SCRIPT_NAME'], $regs);
+-      $this->plug = $regs[2];
+-      $this->name = $regs[3];
++      $requestPath = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH) ?? '';
++      if (!preg_match('~/(?:plugins|marketplace)/([a-z0-9_]+)/report/([a-z0-9_]+)/\2\.php$~D', $requestPath, $regs)) {
++         throw new \Glpi\Exception\Http\NotFoundHttpException();
++      }
++      $this->plug = $regs[1];
++      $this->name = $regs[2];
++      $right = 'plugin_reports_' . ($this->plug === 'reports' ? '' : $this->plug . '_') . $this->name;
++      Session::checkRight($right, READ);
+       includeLocales($this->name, $this->plug);
+       $this->setTitle($title);
+    }
+@@ -218,14 +224,14 @@ class PluginReportsAutoReport {
+       $this->manageCriteriasValues();
+ 
+       if (isset ($_POST['list_limit'])) {
+-         $_SESSION['glpilist_limit'] = $_POST['list_limit'];
++         $_SESSION['glpilist_limit'] = max(1, min(1000, (int) $_POST['list_limit']));
+          unset ($_POST['list_limit']);
+       }
+ 
+-      $limit = $_SESSION['glpilist_limit'];
++      $limit = (int) ($_SESSION['glpilist_limit'] ?? 20);
+ 
+       if (isset ($_POST["display_type"])) {
+-         $output_type = $_POST["display_type"];
++         $output_type = (int) $_POST["display_type"];
+          if ($output_type < 0) {
+             $output_type = - $output_type;
+             $limit       = 0;
+@@ -239,42 +245,50 @@ class PluginReportsAutoReport {
+          $title = sprintf(__('%1$s - %2$s'), $title, $this->subname);
+       }
+ 
+-      $res   = $DB->query($this->sql);
++      $res   = $DB->doQuery($this->sql);
+       $nbtot = ($res ? $DB->numrows($res): 0);
+       if ($limit) {
+-         $start = (isset ($_GET["start"]) ? intval($_GET["start"]) : 0);
++         $start = (isset ($_GET["start"]) ? max(0, (int) $_GET["start"]) : 0);
+          if ($start >= $nbtot) {
+             $start = 0;
+          }
+          if (($start > 0) || (($start + $limit) < $nbtot)) {
+-            $res = $DB->query($this->sql . " LIMIT $start,$limit");
++            $res = $DB->doQuery($this->sql . " LIMIT $start,$limit");
+          }
+       } else {
+          $start = 0;
+       }
+ 
++      if (in_array($output_type, [
++          Search::CSV_OUTPUT, Search::ODS_OUTPUT, Search::XLSX_OUTPUT,
++          Search::PDF_OUTPUT_LANDSCAPE, Search::PDF_OUTPUT_PORTRAIT,
++      ], true)) {
++         $this->export($res, $output_type, $nbtot);
++         return;
++      }
++
+       if ($nbtot == 0) {
+          if (!$HEADER_LOADED) {
+-            Html::header($title, $_SERVER['PHP_SELF'], "utils", "report");
++            Html::header($title, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), "utils", "report");
+             Report::title();
+          }
+          echo "<div class='center'><font class='red b'>".__('No item found')."</font></div>";
+          Html::footer();
+       } else if ($output_type == Search::HTML_OUTPUT) {
+          if (!$HEADER_LOADED) {
+-            Html::header($title, $_SERVER['PHP_SELF'], "utils", "report");
++            Html::header($title, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), "utils", "report");
+             Report::title();
+          }
+          echo "<div class='center'><table class='tab_cadre_fixe'>";
+-         echo "<tr><th>".$title."</th></tr>\n";
++         echo "<tr><th>".htmlescape($title)."</th></tr>\n";
+          echo "<tr class='tab_bg_2 center'><td class='center'>";
+-         echo "<form method='POST' action='" .$_SERVER["PHP_SELF"] . "?start=$start'>\n";
++         echo "<form method='POST' action='" .htmlescape(parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH)) . "?start=$start'>\n";
+ 
+          $param = "";
+          foreach ($_POST as $key => $val) {
+             if (is_array($val)) {
+                foreach ($val as $k => $v) {
+-                  echo Html::hidden($key.[$k], ['value' => $v]);
++                  echo Html::hidden($key . "[" . $k . "]", ['value' => $v]);
+                   if (!empty ($param)) {
+                      $param .= "&";
+                   }
+@@ -293,7 +307,7 @@ class PluginReportsAutoReport {
+          echo "</td></tr>";
+          echo "</table></div>";
+ 
+-         Html::printPager($start, $nbtot, $_SERVER['PHP_SELF'], $param);
++         Html::printPager($start, $nbtot, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), $param);
+       }
+ 
+       $field = 'plugin_reports_'.$this->name;
+@@ -410,6 +424,39 @@ class PluginReportsAutoReport {
+     * @param target the form's target
+     * @param params the search criterias
+     */
++   private function export(mysqli_result $result, int $output, int $total): void {
++      $itemtype = PluginReportsReport::class;
++      $fields = array_column($result->fetch_fields(), 'name');
++      $columns = $this->columns ?: array_combine($fields, array_map(
++          static fn(string $field) => new PluginReportsColumn($field, $field),
++          $fields
++      ));
++      $columns = array_intersect_key($columns, array_flip($fields));
++      $headings = [];
++      foreach ($columns as $name => $column) {
++         $headings[] = ['name' => $column->getTitle(), 'itemtype' => $itemtype, 'id' => $name];
++      }
++      $rows = [];
++      while ($record = $result->fetch_assoc()) {
++         $row = [];
++         foreach ($columns as $name => $column) {
++            $record[$name] = $this->columns_mapping[$name][$record[$name]] ?? $record[$name];
++            $value = (string) $column->displayValue($output, $record);
++            // CSV readers may evaluate formulas even when fields are quoted.
++            if ($output === Search::CSV_OUTPUT && preg_match('/^[\s]*[=+@-]/', $value)) {
++               $value = "'" . $value;
++            }
++            $row[$itemtype . '_' . $name] = $value;
++         }
++         $rows[] = $row;
++      }
++      \Glpi\Search\SearchEngine::getOutputForLegacyKey($output)->displayData([
++         'itemtype' => $itemtype,
++         'search' => ['as_map' => 0, 'criteria' => []],
++         'data' => ['totalcount' => $total, 'cols' => $headings, 'rows' => $rows],
++      ]);
++   }
++
+    function displayCriteriasForm() {
+       global $HEADER_LOADED;
+ 
+@@ -428,10 +475,10 @@ class PluginReportsAutoReport {
+          }
+ 
+          if (isStat($this->name)) {
+-            Html::header($title, $_SERVER['PHP_SELF'], "helpdesk", "stat");
++            Html::header($title, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH), "helpdesk", "stat");
+             Stat::title();
+          } else {
+-            Html::header($title, $_SERVER['PHP_SELF'],
++            Html::header($title, parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH),
+                         "tools", "report");
+             Report::title();
+          }
+@@ -446,16 +493,13 @@ class PluginReportsAutoReport {
+       //Display form only if there're criterias
+       if (!empty($this->criterias)) {
+          echo "<div class='center'>";
+-         echo "<form method='post' name='form' action='".$_SERVER['PHP_SELF']."'>";
++         echo "<form method='post' name='form' action='".parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH)."'>";
+          echo "<table class='tab_cadre_fixe'>";
+          echo "<tr><th colspan='6'>" . __('Search criteria', 'reports');
+ 
+          //If form is validated, then display the bookmark button
+          if ($this->criteriasValidated()) {
+-            //Add parameters to uri to be saved as bookmarks
+-            $_SERVER["REQUEST_URI"] = $this->buildBookmarkUrl();
+-            SavedSearch::showSaveButton(SavedSearch::URI,
+-                                        (isStat($this->name)?'PluginReportsStat':'PluginReportsReport'));
++            echo ' <a href="' . htmlescape($this->buildBookmarkUrl()) . '">' . __('Permalink') . '</a>';
+          }
+          echo "</th></tr>\n";
+ 
+@@ -527,7 +571,7 @@ class PluginReportsAutoReport {
+       foreach ($this->criterias as $criteria) {
+          $bookmark_criterias.= $criteria->getBookmarkUrl();
+       }
+-      return $_SERVER["REQUEST_URI"].$bookmark_criterias;
++      return parse_url($_SERVER["REQUEST_URI"], PHP_URL_PATH) . $bookmark_criterias;
+    }
+ 
+ 
+@@ -544,6 +588,7 @@ class PluginReportsAutoReport {
+     */
+    function delCriteria($name) {
+ 
++      $name = strtr($name, '`.', '__');
+       foreach ($this->criterias as $key => $crit) {
+          if ($crit->getName() == $name) {
+             unset($this->criterias[$key]);
+diff --git a/inc/column.class.php b/inc/column.class.php
+index cee6346..ab76379 100644
+--- a/inc/column.class.php
++++ b/inc/column.class.php
+@@ -67,6 +67,11 @@ class PluginReportsColumn {
+    }
+ 
+ 
++   public function getTitle(): string {
++      return (string) $this->title;
++   }
++
++
+    function showTitle($output_type, &$num) {
+ 
+       if (($output_type != Search::HTML_OUTPUT) || !$this->sorton) {
+@@ -81,12 +86,12 @@ class PluginReportsColumn {
+             $order = 'DESC';
+          }
+       }
+-      $link  = $_SERVER['PHP_SELF'];
++      $link = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+       $first = true;
+       foreach ($_REQUEST as $name => $value) {
+-         if (!in_array($name, ['sort','order','PHPSESSID'])) {
++         if (is_scalar($value) && !in_array($name, ['sort','order','PHPSESSID','_glpi_csrf_token'], true)) {
+             $link .= ($first ? '?' : '&amp;');
+-            $link .= $name .'='.urlencode($value);
++            $link .= rawurlencode($name) . '=' . rawurlencode((string) $value);
+             $first = false;
+          }
+       }
+@@ -115,7 +120,7 @@ class PluginReportsColumn {
+    function displayValue($output_type, $row) {
+ 
+       if (isset($row[$this->name])) {
+-         return $row[$this->name];
++         return $output_type == Search::HTML_OUTPUT ? htmlescape($row[$this->name]) : $row[$this->name];
+       }
+       return '';
+    }
+diff --git a/inc/columndropdownlinkedtype.class.php b/inc/columndropdownlinkedtype.class.php
+index 9ad6089..5ba1712 100644
+--- a/inc/columndropdownlinkedtype.class.php
++++ b/inc/columndropdownlinkedtype.class.php
+@@ -70,7 +70,7 @@ class PluginReportsColumnDropdownLinkedType extends PluginReportsColumn {
+       }
+ 
+       if ($output_type == Search::HTML_OUTPUT) {
+-         return $this->obj->getLink($this->with_comment);
++         return $this->obj->getLink(['comments' => (bool) $this->with_comment]);
+       }
+ 
+       return $this->obj->getNameID();
+diff --git a/inc/columnlink.class.php b/inc/columnlink.class.php
+index 4a5c283..e2cba0e 100644
+--- a/inc/columnlink.class.php
++++ b/inc/columnlink.class.php
+@@ -72,7 +72,7 @@ class PluginReportsColumnLink extends PluginReportsColumn {
+       }
+ 
+       if ($output_type == Search::HTML_OUTPUT) {
+-         return $this->obj->getLink($this->with_comment);
++         return $this->obj->getLink(['comments' => (bool) $this->with_comment]);
+       }
+ 
+       return $this->obj->getNameID();
+diff --git a/inc/columntypelink.class.php b/inc/columntypelink.class.php
+index 2f94970..b938221 100644
+--- a/inc/columntypelink.class.php
++++ b/inc/columntypelink.class.php
+@@ -72,7 +72,7 @@ class PluginReportsColumnTypeLink extends PluginReportsColumn {
+       }
+ 
+       if ($output_type == Search::HTML_OUTPUT) {
+-         return $this->obj->getLink($this->with_comment);
++         return $this->obj->getLink(['comments' => (bool) $this->with_comment]);
+       }
+ 
+       return $this->obj->getNameID();
+diff --git a/inc/dateintervalcriteria.class.php b/inc/dateintervalcriteria.class.php
+index 4807977..d5cf038 100644
+--- a/inc/dateintervalcriteria.class.php
++++ b/inc/dateintervalcriteria.class.php
+@@ -54,10 +54,22 @@ class PluginReportsDateIntervalCriteria extends PluginReportsAutoCriteria {
+    }
+ 
+ 
++   private function validatedDate(string $parameter): string {
++      $value = $this->getParameter($parameter);
++      if ($value === '' || $value === null) {
++         return '';
++      }
++      $date = DateTimeImmutable::createFromFormat('!Y-m-d', (string) $value);
++      if ($date === false || $date->format('Y-m-d') !== $value) {
++         throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException(__('Invalid date'));
++      }
++      return $value;
++   }
++
+    public function getStartDate() {
+ 
+-      $start = $this->getParameter($this->getName()."_1");
+-      $end   = $this->getParameter($this->getName()."_2");
++      $start = $this->validatedDate($this->getName()."_1");
++      $end   = $this->validatedDate($this->getName()."_2");
+ 
+       return (empty($start) || empty($end) || ($start < $end) ? $start : $end);
+    }
+@@ -65,8 +77,8 @@ class PluginReportsDateIntervalCriteria extends PluginReportsAutoCriteria {
+ 
+    public function getEndDate() {
+ 
+-      $start = $this->getParameter($this->getName()."_1");
+-      $end   = $this->getParameter($this->getName()."_2");
++      $start = $this->validatedDate($this->getName()."_1");
++      $end   = $this->validatedDate($this->getName()."_2");
+ 
+       return (empty($start) || empty($end) || ($start < $end) ? $end : $start);
+    }
+diff --git a/inc/dropdowncriteria.class.php b/inc/dropdowncriteria.class.php
+index 8672ff4..c5a684a 100644
+--- a/inc/dropdowncriteria.class.php
++++ b/inc/dropdowncriteria.class.php
+@@ -274,15 +274,19 @@ class PluginReportsDropdownCriteria extends PluginReportsAutoCriteria {
+    public function getSqlCriteriasRestriction($link='AND') {
+ 
+       $dbu = new DbUtils();
++      $value = filter_var($this->getParameterValue(), FILTER_VALIDATE_INT);
++      if ($value === false) {
++         return '';
++      }
+ 
+-      if ($this->getParameterValue() || $this->searchzero) {
++      if ($value || $this->searchzero) {
+          if (!$this->childrens) {
+-            return $link . " " . $this->getSqlField() . "='" . $this->getParameterValue() . "' ";
++            return $link . " " . $this->getSqlField() . "=" . $value;
+          }
+-         if ($this->getParameterValue()) {
++         if ($value) {
+             return $link . " " . $this->getSqlField() .
+                    " IN (" . implode(',', $dbu->getSonsOf($this->getTable(),
+-                                                    $this->getParameterValue())) . ") ";
++                                                    $value)) . ") ";
+          }
+          // 0 + its child means ALL
+       }
+diff --git a/inc/function.php b/inc/function.php
+index 96cb6fa..fe0a52d 100644
+--- a/inc/function.php
++++ b/inc/function.php
+@@ -41,10 +41,14 @@ function searchReport($all = false) {
+    $tab = [];
+    $filter = ['state' => Plugin::ACTIVATED];
+    if ($all) {
+-      $filter = "";
++      $filter = [];
+    }
+-   foreach ($DB->request('glpi_plugins', $filter) as $plug) {
+-      foreach (glob(Plugin::getPhpDir($plug['directory'])."/report/*", GLOB_ONLYDIR) as $path) {
++   foreach ($DB->request(['FROM' => 'glpi_plugins', 'WHERE' => $filter]) as $plug) {
++      $directory = Plugin::getPhpDir($plug['directory']);
++      if (!is_string($directory) || $directory === '') {
++         continue;
++      }
++      foreach (glob($directory . "/report/*", GLOB_ONLYDIR) as $path) {
+          $tab[basename($path)] = $plug['directory'];
+          includeLocales(basename($path), $plug['directory']);
+       }
+@@ -79,7 +83,7 @@ function includeLocales($report_name, $plugin='reports') {
+       $name = $report_name.'_report_title';
+       $LANG['plugin_'.$plugin][$report_name] = __($report_name.'_report_title', $plugin);
+       // For dev
+-      if (($_SESSION['glpi_use_mode'] == Session::DEBUG_MODE)
++      if ((($_SESSION['glpi_use_mode'] ?? null) == Session::DEBUG_MODE)
+           && ($LANG['plugin_'.$plugin][$report_name] == $report_name.'_report_title')) {
+          Toolbox::logInFile('php-errors',
+                             "includeLocales($name, $plugin) => not found\n");
+diff --git a/inc/prioritycriteria.class.php b/inc/prioritycriteria.class.php
+index eda044d..6eb3206 100644
+--- a/inc/prioritycriteria.class.php
++++ b/inc/prioritycriteria.class.php
+@@ -101,8 +101,8 @@ class PluginReportsPriorityCriteria extends PluginReportsAutoCriteria {
+       //If value == 0 : no priority selected
+       //If value < 0 : means "priority above the priority selected"
+ 
+-      if ($this->getParameterValue() > 0) {
+-         return $link . " " . $this->getSqlField() . "= '" . $this->getParameterValue() . "'";
++      if ((int) $this->getParameterValue() > 0) {
++         return $link . " " . $this->getSqlField() . "= '" . (int) $this->getParameterValue() . "'";
+       }
+ 
+       if ($this->getParameterValue() < 0) {
+diff --git a/inc/profile.class.php b/inc/profile.class.php
+index 402f8c2..acc055f 100644
+--- a/inc/profile.class.php
++++ b/inc/profile.class.php
+@@ -30,7 +30,7 @@
+  */
+ 
+ class PluginReportsProfile extends Profile {
+-   static $rightname = 'profile';
++   public static string $rightname = 'profile';
+ 
+    /**
+     * @param $prof   Profile object
+@@ -74,7 +74,7 @@ class PluginReportsProfile extends Profile {
+       if (empty($report) || !Session::haveRight('profile', READ)) {
+          return false;
+       }
+-      $current = self::getAllProfilesRights(["name = 'plugin_reports_$report'"]);
++      $current = self::getAllProfilesRights(['name' => 'plugin_reports_' . $report]);
+       $canedit = Session::haveRight('profile', UPDATE);
+ 
+       if ($canedit) {
+@@ -84,7 +84,7 @@ class PluginReportsProfile extends Profile {
+       echo "<table class='tab_cadre'>\n";
+       echo "<tr><th colspan='2'>".__('Profils rights', 'reports')."</th></tr>\n";
+ 
+-      foreach ($DB->request('glpi_profiles',['SELECT' => ['id', 'name'],
++      foreach ($DB->request(['FROM' => 'glpi_profiles', 'SELECT' => ['id', 'name'],
+                                              'ORDER'  => 'name']) as $data) {
+          echo "<tr class='tab_bg_1'><td>" . $data['name'] . "&nbsp: </td><td>";
+ 
+@@ -139,7 +139,7 @@ class PluginReportsProfile extends Profile {
+       $prof      = new ProfileRight();
+       $report    = $input['report'];
+       $rightname = "plugin_reports_$report";
+-      $current   = self::getAllProfilesRights(["name = '$rightname'"], true);
++      $current   = self::getAllProfilesRights(['name' => $rightname], true);
+ 
+       foreach($input as $profiles_id => $right) {
+          if ($right == 'NULL') {
+@@ -178,22 +178,14 @@ class PluginReportsProfile extends Profile {
+       }
+ 
+       $current_rights = [];
+-      foreach ($DB->request('glpi_profilerights',
+-                            ['SELECT'   => 'name',
++      foreach ($DB->request(['FROM' => 'glpi_profilerights', 'SELECT'   => 'name',
+                              'DISTINCT' => true,
+                              'WHERE'    => ['name' => ['LIKE', 'plugin_reports_%']]]) as $data) {
+          $current_rights[$data['name']] = 1;
+       }
+ 
+-      // Remove old reports
+-      foreach($current_rights as $right => $value) {
+-         if (!isset($rights[$right])) {
+-            // Delete the lines for old reports
+-            $profile_right->deleteByCriteria(['name' => $right]);
+-         } else {
+-            unset($rights[$right]);
+-         }
+-      }
++      // Keep permissions for plugins that may be temporarily disabled.
++      $rights = array_diff_key($rights, $current_rights);
+ /*
+       // Add new reports
+       $rights_name = array_keys($rights);
+@@ -213,7 +205,7 @@ class PluginReportsProfile extends Profile {
+ 
+       $tab = [];
+ 
+-      foreach ($DB->request('glpi_profilerights', $crit) as $data) {
++      foreach ($DB->request(['FROM' => 'glpi_profilerights', 'WHERE' => $crit]) as $data) {
+          $tab[$data['profiles_id']] = ($full ? $data : $data['rights']);
+       }
+       return $tab;
+@@ -226,7 +218,7 @@ class PluginReportsProfile extends Profile {
+       $rights = [];
+ 
+       foreach(searchReport() as $key => $plug) {
+-         $mod = (($plug == 'reports') ? $key : "${plug}_${key}");
++         $mod = (($plug == 'reports') ? $key : "{$plug}_{$key}");
+          if (!isset($plugname[$plug])) {
+             // Retrieve the plugin name
+             $function         = "plugin_version_$plug";
+@@ -267,14 +259,14 @@ class PluginReportsProfile extends Profile {
+          if ($DB->fieldExists('glpi_plugin_reports_profiles','ID')) { // version installee < 1.4.0
+             $query = "ALTER TABLE `glpi_plugin_reports_profiles`
+                       CHANGE `ID` `id` int(11) NOT NULL auto_increment";
+-            $DB->queryOrDie($query, "CHANGE ID: ".$DB->error());
++            $DB->doQuery($query);
+          }
+ 
+          if (!$DB->fieldExists('glpi_plugin_reports_profiles','profiles_id')) { // version < 1.5.0
+             $mig->renameTable('glpi_plugin_reports_profiles', 'glpi_plugin_reports_oldprofiles');
+             $mig->executeMigration();
+ 
+-            $fields = $DB->list_fields('glpi_plugin_reports_oldprofiles');
++            $fields = $DB->listFields('glpi_plugin_reports_oldprofiles');
+             unset($fields['id']);
+             unset($fields['profile']);
+             foreach($fields as $field => $descr) {
+@@ -283,7 +275,7 @@ class PluginReportsProfile extends Profile {
+                           SELECT `id`, '$field', `$field`
+                           FROM `glpi_plugin_reports_oldprofiles`
+                           WHERE `$field` IS NOT NULL";
+-               $DB->queryOrDie($query, "LOAD TABLE profiles: ".$DB->error());
++               $DB->doQuery($query);
+             }
+ 
+             $mig->dropTable('glpi_plugin_reports_oldprofiles');
+@@ -294,7 +286,7 @@ class PluginReportsProfile extends Profile {
+          //Add new rights in glpi_profilerights table
+          $profileRight = new ProfileRight();
+ 
+-         foreach ($DB->request('glpi_plugin_reports_profiles') as $data) {
++         foreach ($DB->request(['FROM' => 'glpi_plugin_reports_profiles']) as $data) {
+             $right['profiles_id']   = $data['profiles_id'];
+             $right['name']          = "plugin_reports_".$data['report'];
+             $droit                  = $data['access'];
+@@ -325,7 +317,7 @@ class PluginReportsProfile extends Profile {
+       $query = "DELETE
+                 FROM `glpi_profilerights`
+                 WHERE `name` LIKE 'plugin_reports_%'";
+-      $DB->queryOrDie($query, $DB->error());
++      $DB->doQuery($query);
+    }
+ 
+ 
+@@ -341,8 +333,7 @@ class PluginReportsProfile extends Profile {
+             if (Session::haveRight('reports', READ)) {
+                if ($_SESSION['glpishow_count_on_tabs']) {
+ 
+-                  $query = $DB->request('glpi_profilerights',
+-                                        ['COUNT' => 'cpt',
++                  $query = $DB->request(['FROM' => 'glpi_profilerights', 'COUNT' => 'cpt',
+                                          'WHERE' => ['profiles_id' => $_GET['id'],
+                                                      'name'        => ['LIKE', 'plugin_reports_%'],
+                                                      'rights'      => 1]]);
+diff --git a/inc/softwarewithlicensecriteria.class.php b/inc/softwarewithlicensecriteria.class.php
+index 43b650c..b68e3a3 100644
+--- a/inc/softwarewithlicensecriteria.class.php
++++ b/inc/softwarewithlicensecriteria.class.php
+@@ -59,7 +59,7 @@ class PluginReportsSoftwareWithLicenseCriteria extends PluginReportsDropdownCrit
+                 WHERE `glpi_softwarelicenses`.`entities_id`
+                            IN (" . $_SESSION['glpiactiveentities_string'] . ")
+                 GROUP BY `glpi_softwares`.`name`";
+-      $result = $DB->query($query);
++      $result = $DB->doQuery($query);
+ 
+       if ($DB->numrows($result)) {
+          echo "<select name='".$this->getName()."'>";
+diff --git a/inc/textcriteria.class.php b/inc/textcriteria.class.php
+index 9d31121..cfef270 100644
+--- a/inc/textcriteria.class.php
++++ b/inc/textcriteria.class.php
+@@ -58,7 +58,7 @@ class PluginReportsTextCriteria extends PluginReportsDropdownCriteria {
+       $this->getReport()->endColumn();
+ 
+       $this->getReport()->startColumn();
+-      echo "<input type='text' name='".$this->getName()."' value='". $this->getParameterValue() ."'>";
++      echo "<input type='text' name='".$this->getName()."' value='". htmlescape($this->getParameterValue()) ."'>";
+       $this->getReport()->endColumn();
+    }
+ 
+diff --git a/report/applicationsbylocation/applicationsbylocation.php b/report/applicationsbylocation/applicationsbylocation.php
+index e411eff..bcf62e5 100644
+--- a/report/applicationsbylocation/applicationsbylocation.php
++++ b/report/applicationsbylocation/applicationsbylocation.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/doublons/doublons.php b/report/doublons/doublons.php
+index e3122c1..e7896f1 100644
+--- a/report/doublons/doublons.php
++++ b/report/doublons/doublons.php
+@@ -29,7 +29,8 @@
+  --------------------------------------------------------------------------
+  */
+ 
+-include ("../../../../inc/includes.php");
++global $DB;
++
+ 
+ includeLocales("doublons");
+ 
+@@ -104,7 +105,7 @@ if ($crit == 5) { // Search Duplicate IP Address - From glpi_networking_ports
+    $IPBlacklist = "A_ipa.`name` != ''
+                    AND A_ipa.`name` != '0.0.0.0'";
+ 
+-   $res  =$DB->query("SELECT `value`
++   $res  =$DB->doQuery("SELECT `value`
+                       FROM `glpi_blacklists`
+                       WHERE `type` = '1'");
+ 
+@@ -163,7 +164,7 @@ if ($crit == 5) { // Search Duplicate IP Address - From glpi_networking_ports
+ } else if ($crit == 4) { // Search Duplicate Mac Address - From glpi_computer_device
+    $MacBlacklist = "''";
+ 
+-   $res = $DB->query("SELECT `value`
++   $res = $DB->doQuery("SELECT `value`
+                       FROM `glpi_blacklists`
+                       WHERE `type` = '2'");
+    while ($data = $DB->fetchArray($res)) {
+@@ -207,7 +208,7 @@ if ($crit == 5) { // Search Duplicate IP Address - From glpi_networking_ports
+ } else if ($crit > 0) { // Search Duplicate Name and/ord Serial or Otherserial - From glpi_computers
+    $SerialBlacklist = "''";
+ 
+-   $res = $DB->query("SELECT `value`
++   $res = $DB->doQuery("SELECT `value`
+                       FROM `glpi_blacklists`
+                       WHERE `type` = '3'");
+    while ($data = $DB->fetchArray($res)) {
+@@ -321,7 +322,7 @@ if ($crit > 0) { // Display result
+       echo "<td class='b'>".$data["AID"]."</td>";
+       if ($comp->getFromDB($data["AID"])) {
+          echo "<td>";
+-         echo $comp->getLink(true);
++         echo $comp->getLink(['comments' => true]);
+          echo "</td><td>";
+          echo Dropdown::getDropdownName("glpi_manufacturers", $comp->getField('manufacturers_id'));
+          echo "</td><td>";
+@@ -350,7 +351,7 @@ if ($crit > 0) { // Display result
+       echo "<td class='b blue'>".$data["BID"]."</td>";
+       if ($comp->getFromDB($data["BID"])) {
+          echo "<td class='blue'>";
+-         echo $comp->getLink(true);
++         echo $comp->getLink(['comments' => true]);
+          echo "</td><td class='blue'>";
+          echo Dropdown::getDropdownName("glpi_manufacturers", $comp->getField('manufacturers_id'));
+          echo "</td><td class='blue'>";
+@@ -410,8 +411,7 @@ function getLastOcsUpdate($computers_id) {
+       $field = 'last_fusioninventory_update';
+    }
+ 
+-   $query = $DB->request($table,
+-                         ['SELECT' => $field,
++   $query = $DB->request(['FROM' => $table, 'SELECT' => $field,
+                           'WHERE'  => ['computers_id' => $computers_id]]);
+ 
+    if (count($query) > 0) {
+diff --git a/report/equipmentbygroups/equipmentbygroups.php b/report/equipmentbygroups/equipmentbygroups.php
+index f152732..e586c08 100644
+--- a/report/equipmentbygroups/equipmentbygroups.php
++++ b/report/equipmentbygroups/equipmentbygroups.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB, $CFG_GLPI;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0; // Not really a big SQL request
+ 
+-include ("../../../../inc/includes.php");
+ 
+ includeLocales("equipmentbygroups");
+ //TRANS: The name of the report = List all devices of a group, ordered by users
+@@ -53,7 +54,7 @@ if (isset($_GET["groups_id"]) && $_GET["groups_id"]) {
+              'id'          => $_GET['groups_id']];
+ }
+ 
+-$result = $DB->request('glpi_groups', ['SELECT' => ['id', 'name'],
++$result = $DB->request(['FROM' => 'glpi_groups', 'SELECT' => ['id', 'name'],
+                                        'WHERE'  => $where,
+                                        'ORDER'  => 'name']);
+ $last_group_id = -1;
+diff --git a/report/equipmentbylocation/equipmentbylocation.php b/report/equipmentbylocation/equipmentbylocation.php
+index aaca22d..c059867 100644
+--- a/report/equipmentbylocation/equipmentbylocation.php
++++ b/report/equipmentbylocation/equipmentbylocation.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ //TRANS: The name of the report = Number of equipments by location
+ $report = new PluginReportsAutoReport(__('equipmentbylocation_report_title', 'reports'));
+ 
+diff --git a/report/globalhisto/globalhisto.php b/report/globalhisto/globalhisto.php
+index 5c5b26a..95d0137 100644
+--- a/report/globalhisto/globalhisto.php
++++ b/report/globalhisto/globalhisto.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0; // not really a big SQL request
+ 
+-include ("../../../../inc/includes.php");
+ //TRANS: The name of the report = Global History (for Test / example only)
+ $report = new PluginReportsAutoReport(__('globalhisto_report_title', 'reports'));
+ 
+diff --git a/report/histohard/histohard.php b/report/histohard/histohard.php
+index 10854be..ee0ec9b 100644
+--- a/report/histohard/histohard.php
++++ b/report/histohard/histohard.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 1; // Really a big SQL request
+ 
+-include ("../../../../inc/includes.php");
+ 
+ includeLocales("histohard");
+ 
+@@ -73,7 +74,7 @@ $sql = "SELECT `glpi_logs`.`date_mod` AS dat, `linked_action`, `itemtype`, `item
+         ORDER BY `glpi_logs`.`id` DESC
+         LIMIT 0,100";
+ 
+-$result = $DB->request($sql);
++$result = $DB->doQuery($sql);
+ 
+ $prev  = "";
+ $class = "tab_bg_2";
+diff --git a/report/histoinst/histoinst.php b/report/histoinst/histoinst.php
+index 20a5820..07332f7 100644
+--- a/report/histoinst/histoinst.php
++++ b/report/histoinst/histoinst.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 1; // Really a big SQL request
+ 
+-include ("../../../../inc/includes.php");
+ 
+ includeLocales("histoinst");
+ 
+@@ -70,7 +71,7 @@ $sql = "SELECT  `glpi_logs`.`date_mod` AS dat, `linked_action`, `itemtype`, `ite
+         ORDER BY `glpi_logs`.`id` DESC
+         LIMIT 0,200";
+ 
+-$result = $DB->request($sql);
++$result = $DB->doQuery($sql);
+ 
+ $prev = "";
+ $class = "tab_bg_2";
+diff --git a/report/infocom/infocom.php b/report/infocom/infocom.php
+index 6d5f4db..b7dca3c 100644
+--- a/report/infocom/infocom.php
++++ b/report/infocom/infocom.php
+@@ -29,6 +29,8 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB, $CFG_GLPI;
++
+ /*
+  * ----------------------------------------------------------------------
+  *    Big UNION to have a report including all inventory
+@@ -38,7 +40,6 @@
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ global $DB;
+ $dbu = new DbUtils();
+diff --git a/report/iteminstall/iteminstall.php b/report/iteminstall/iteminstall.php
+index 05dfd89..2e09093 100644
+--- a/report/iteminstall/iteminstall.php
++++ b/report/iteminstall/iteminstall.php
+@@ -29,11 +29,12 @@
+  --------------------------------------------------------------------------
+ */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 1;
+ 
+ // Initialization of the variables
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+@@ -70,7 +71,7 @@ if ($report->criteriasValidated()) {
+                 $dbu->getEntitiesRestrictRequest('WHERE', 'glpi_infocoms').
+                     $date->getSqlCriteriasRestriction('AND').
+                     $budg->getSqlCriteriasRestriction('AND');
+-      foreach ($DB->request($sql) as $data) {
++      foreach ($DB->doQuery($sql) as $data) {
+          $types[] = $data['itemtype'];
+       }
+ 
+@@ -100,7 +101,7 @@ if ($report->criteriasValidated()) {
+       $crit = $budg->getSqlCriteriasRestriction('AND').
+               $date->getSqlCriteriasRestriction('AND');
+ 
+-      foreach ($DB->request($sql.$crit) as $data) {
++      foreach ($DB->doQuery($sql.$crit) as $data) {
+          $result[$type]['buy'] = $data['cpt'];
+       }
+ 
+@@ -113,14 +114,14 @@ if ($report->criteriasValidated()) {
+          if ($fin) {
+             $crit2 .= " AND `use_date` < DATE_ADD(`buy_date`, INTERVAL $fin MONTH) ";
+          }
+-         foreach ($DB->request($sql.$crit2) as $data) {
++         foreach ($DB->doQuery($sql.$crit2) as $data) {
+             $result[$type]["$deb-$fin"] = $data['cpt'];
+          }
+       }
+       $crit2  = $crit;
+       $crit2 .= " AND (`use_date` IS NULL
+                        OR `use_date` >= DATE_ADD(`buy_date`, INTERVAL 12 MONTH))";
+-      foreach ($DB->request($sql.$crit2) as $data) {
++      foreach ($DB->doQuery($sql.$crit2) as $data) {
+          $result[$type]['12+'] = $data['cpt'];
+       }
+    }
+diff --git a/report/licenses/licenses.php b/report/licenses/licenses.php
+index bf540fe..0b17b29 100644
+--- a/report/licenses/licenses.php
++++ b/report/licenses/licenses.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/licensesexpires/licensesexpires.php b/report/licensesexpires/licensesexpires.php
+index 91d78dd..3a4fd4b 100644
+--- a/report/licensesexpires/licensesexpires.php
++++ b/report/licensesexpires/licensesexpires.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ $dbu = new DbUtils();
+ 
+ //TRANS: The name of the report = Licenses by expiration date
+diff --git a/report/listequipmentbylocation/listequipmentbylocation.php b/report/listequipmentbylocation/listequipmentbylocation.php
+index 90f1dbe..69b4c4a 100644
+--- a/report/listequipmentbylocation/listequipmentbylocation.php
++++ b/report/listequipmentbylocation/listequipmentbylocation.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB, $CFG_GLPI;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ 
+ //TRANS: The name of the report = List of equipments by location
+diff --git a/report/listgroups/listgroups.php b/report/listgroups/listgroups.php
+index bb9a197..587a990 100644
+--- a/report/listgroups/listgroups.php
++++ b/report/listgroups/listgroups.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/location/location.php b/report/location/location.php
+index 40494af..9f6565f 100644
+--- a/report/location/location.php
++++ b/report/location/location.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0; // not really a big SQL request
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/pcsbyentity/pcsbyentity.php b/report/pcsbyentity/pcsbyentity.php
+index a11ae0d..d5a0f60 100644
+--- a/report/pcsbyentity/pcsbyentity.php
++++ b/report/pcsbyentity/pcsbyentity.php
+@@ -29,6 +29,8 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ function cmpStat ($a, $b) {
+    return $a["tot"] - $b["tot"];
+ }
+@@ -48,7 +50,7 @@ function doStatBis ($table, $entities, $header) {
+                     AND `entities_id` = '$entity'
+               GROUP BY `states_id`";
+ 
+-      $result = $DB->request($sql);
++      $result = $DB->doQuery($sql);
+       $counts[$entity] = [];
+       foreach ($result as $data) {
+          $counts[$entity][$data["states_id"]] = $data["cpt"];
+@@ -119,7 +121,7 @@ function doStat ($table, $entity, $header, $level=0) {
+                  AND `entities_id` = '$entity'
+            GROUP BY `states_id`";
+ 
+-   $result = $DB->request($sql);
++   $result = $DB->doQuery($sql);
+    $count  = [];
+    foreach ($result as $data) {
+       $count[$data["states_id"]] = $data["cpt"];
+@@ -185,7 +187,7 @@ function doStatChilds($table, $entity, $header, &$total, $level) {
+    global $DB;
+ 
+    // Search child entities
+-   $result = $DB->request('glpi_entities', ['SELECT' => ['id', 'name'],
++   $result = $DB->request(['FROM' => 'glpi_entities', 'SELECT' => ['id', 'name'],
+                                             'WHERE'  => ['entities_id' => $entity],
+                                             'ORDER'  => 'name']);
+ 
+@@ -201,7 +203,6 @@ function doStatChilds($table, $entity, $header, &$total, $level) {
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+@@ -252,7 +253,7 @@ if (count($_SESSION["glpiactiveentities"]) > 1) {
+ 
+ echo "<tr class='tab_bg_1 center'>".
+      "<td colspan='2'>";
+- echo Html::submit('valider'), ['class' => 'btn btn-primary']);
++ echo Html::submit(_x('button', 'Search'), ['class' => 'btn btn-primary']);
+ //     <input type='submit' value='valider' class='submit'/></td>";
+ echo "</td></tr>\n";
+ echo "</table>\n";
+@@ -270,7 +271,7 @@ if (isset($_POST["type"]) && $_POST["type"] != '') {
+    $sql = "SELECT `id`, `name`
+            FROM `glpi_states`
+            ORDER BY `id`";
+-   $result = $DB->query($sql);
++   $result = $DB->doQuery($sql);
+ 
+    $header[0] = __('Unknown', 'reports');
+    while ($data = $DB->fetchArray($result)) {
+diff --git a/report/printers/printers.php b/report/printers/printers.php
+index b3051d9..6cf128a 100644
+--- a/report/printers/printers.php
++++ b/report/printers/printers.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/rules/rules.php b/report/rules/rules.php
+index 29ffacb..ab3f2dd 100644
+--- a/report/rules/rules.php
++++ b/report/rules/rules.php
+@@ -29,10 +29,11 @@
+  -------------------------------------------------------------------------
+ - */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ Session::checkRight("plugin_reports_rules", READ);
+ 
+diff --git a/report/searchinfocom/searchinfocom.php b/report/searchinfocom/searchinfocom.php
+index 6813687..770828f 100644
+--- a/report/searchinfocom/searchinfocom.php
++++ b/report/searchinfocom/searchinfocom.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/softnotinstalled/softnotinstalled.php b/report/softnotinstalled/softnotinstalled.php
+index 38579cd..8878b76 100644
+--- a/report/softnotinstalled/softnotinstalled.php
++++ b/report/softnotinstalled/softnotinstalled.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE        = 1;
+ $DBCONNECTION_REQUIRED = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/softversioninstallations/softversioninstallations.php b/report/softversioninstallations/softversioninstallations.php
+index 5a728bc..a06c00c 100644
+--- a/report/softversioninstallations/softversioninstallations.php
++++ b/report/softversioninstallations/softversioninstallations.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/statnightticketsbypriority/statnightticketsbypriority.php b/report/statnightticketsbypriority/statnightticketsbypriority.php
+index 4bf22e4..280ff28 100644
+--- a/report/statnightticketsbypriority/statnightticketsbypriority.php
++++ b/report/statnightticketsbypriority/statnightticketsbypriority.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB, $CFG_GLPI;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/statticketsbyentity/statticketsbyentity.php b/report/statticketsbyentity/statticketsbyentity.php
+index 2066bf5..ff29214 100644
+--- a/report/statticketsbyentity/statticketsbyentity.php
++++ b/report/statticketsbyentity/statticketsbyentity.php
+@@ -29,12 +29,13 @@
+  --------------------------------------------------------------------------
+ */
+ 
++global $DB;
++
+ //	Options for GLPI 0.71 and newer : need slave db to access the report
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 1;
+ 
+ // Initialization of the variables
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/statticketsbypriority/statticketsbypriority.php b/report/statticketsbypriority/statticketsbypriority.php
+index 85bcb90..10b5fea 100644
+--- a/report/statticketsbypriority/statticketsbypriority.php
++++ b/report/statticketsbypriority/statticketsbypriority.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/statusertask/statusertask.php b/report/statusertask/statusertask.php
+index dd0f3ce..d401e03 100644
+--- a/report/statusertask/statusertask.php
++++ b/report/statusertask/statusertask.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+ */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 1;
+ $DBCONNECTION_REQUIRED  = 1;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ //titre du rapport dans la liste de selection,  soit en dur ici, soit mettre à jour la variable dans les fichiers de traduction;
+ $report = new PluginReportsAutoReport(__('statusertask_report_title', 'reports'));
+diff --git a/report/transferreditems/transferreditems.php b/report/transferreditems/transferreditems.php
+index 0bbf2e5..8b367d3 100644
+--- a/report/transferreditems/transferreditems.php
++++ b/report/transferreditems/transferreditems.php
+@@ -29,11 +29,12 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ 
+ $USEDBREPLICATE       = 1;
+ $DBCONNECION_REQUIRED = 0;
+ 
+-include("../../../../inc/includes.php");
+ 
+ $dbu = new DbUtils();
+ 
+diff --git a/report/zombies/zombies.php b/report/zombies/zombies.php
+index 25584b5..5ae33a4 100644
+--- a/report/zombies/zombies.php
++++ b/report/zombies/zombies.php
+@@ -29,10 +29,11 @@
+  --------------------------------------------------------------------------
+  */
+ 
++global $DB;
++
+ $USEDBREPLICATE         = 0;
+ $DBCONNECTION_REQUIRED  = 0;
+ 
+-include ("../../../../inc/includes.php");
+ 
+ //TRANS: The name of the report = Users with no right
+ $report = new PluginReportsAutoReport(__('zombies_report_title', 'reports'));
+diff --git a/setup.php b/setup.php
+index 4b7534d..6e0de7e 100644
+--- a/setup.php
++++ b/setup.php
+@@ -29,7 +29,17 @@
+  --------------------------------------------------------------------------
+ */
+ 
+-include_once(Plugin::getPhpDir('reports')."/inc/function.php");
++require_once __DIR__ . '/inc/function.php';
++
++spl_autoload_register(static function (string $class): void {
++   if (!preg_match('/^PluginReports([A-Za-z]+)$/D', $class, $match)) {
++      return;
++   }
++   $file = __DIR__ . '/inc/' . strtolower($match[1]) . '.class.php';
++   if (is_file($file)) {
++      require_once $file;
++   }
++});
+ 
+ define ("REPORTS_NO_ENTITY_RESTRICTION", 0);
+ define ("REPORTS_CURRENT_ENTITY", 1);
+@@ -39,10 +49,6 @@ define ("REPORTS_SUB_ENTITIES", 2);
+ function plugin_init_reports() {
+    global $PLUGIN_HOOKS, $DB, $LANG;
+ 
+-   $PLUGIN_HOOKS['csrf_compliant']['reports'] = true;
+-
+-   $plugin = new plugin;
+-
+    //Define only for bookmarks
+    Plugin::registerClass('PluginReportsReport');
+ 
+@@ -50,15 +56,12 @@ function plugin_init_reports() {
+ 
+    Plugin::registerClass('PluginReportsProfile', ['addtabon' => ['Profile']]);
+ 
+-   if (Session::haveRight("config", UPDATE)) {
++   if (Session::haveRight('profile', UPDATE)) {
+       $PLUGIN_HOOKS['config_page']['reports']     = 'front/report.form.php';
+    }
+ 
+    $PLUGIN_HOOKS['menu_entry']['reports'] = false;
+ 
+-   $rightreport = [];
+-   $rightstats  = [];
+-
+    foreach (searchReport() as $report => $plug) {
+       $field = 'plugin_reports_'.$report;
+       if ($plug != 'reports') {
+@@ -101,11 +104,11 @@ function isStat($report_name) {
+ function plugin_version_reports() {
+ 
+    return ['name'           => _n('Report', 'Reports', 2),
+-           'version'        => '1.16.0',
++           'version'        => '1.16.0-london.1',
+            'author'         => 'Nelly Mahu-Lasson, Remi Collet',
+            'license'        => 'GPLv3+',
+            'homepage'       => 'https://github.com/yllen/reports',
+-           'minGlpiVersion' => '10.0.0',
+-           'requirements'   => ['glpi' => ['min' => '10.0.0',
+-                                           'max' => '10.1.0']]];
++           'minGlpiVersion' => '12.0.3',
++           'requirements'   => ['glpi' => ['min' => '12.0.3',
++                                           'max' => '12.0.4']]];
+ }
