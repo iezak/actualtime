@@ -6,7 +6,8 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-// GLPI checks request origin before dispatching this form.
+use GlpiPlugin\Actualtime\ManualTimer;
+use GlpiPlugin\Actualtime\Sourcetimer;
 
 Session::checkLoginUser();
 
@@ -15,8 +16,8 @@ $task_id = $_POST['items_id'] ?? null;
 if (
     $_SERVER['REQUEST_METHOD'] !== 'POST'
     || !isset($_POST['add_manual'])
-    || !(new Plugin())->isActivated('actualtime')
-    || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)
+    || !Plugin::isPluginActive('actualtime')
+    || !Sourcetimer::canModify($itemtype, $task_id)
 ) {
     throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
@@ -27,14 +28,14 @@ $values = [
     'manual_end' => $_POST['manual_end'] ?? '',
 ];
 try {
-    PluginActualtimeManualtimer::create($itemtype, $task_id, $values['manual_begin'], $values['manual_end']);
+    ManualTimer::create($itemtype, $task_id, $values['manual_begin'], $values['manual_end']);
     unset($_SESSION['plugin_actualtime_manualtimer'][$itemtype][$task_id]);
     Session::addMessageAfterRedirect(__('Manual timer added.', 'actualtime'), false, INFO);
 } catch (Throwable $error) {
     // Preserve valid local dates from both native controls and previous forms.
     foreach ($values as &$value) {
         try {
-            $value = PluginActualtimeManualtimer::normalizeDateTime($value);
+            $value = ManualTimer::normalizeDateTime($value);
         } catch (InvalidArgumentException $invalid_date) {
             $value = '';
         }

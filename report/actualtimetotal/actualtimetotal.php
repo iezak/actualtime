@@ -3,7 +3,7 @@
 /**
  * -------------------------------------------------------------------------
  * ActualTime plugin for GLPI
- * Copyright (C) 2018-2025 by the TICGAL Team.
+ * Copyright (C) 2018-2026 by the TICGAL Team.
  * https://www.tic.gal/
  * -------------------------------------------------------------------------
  * LICENSE
@@ -17,11 +17,11 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  * You should have received a copy of the GNU General Public License
- * along withOneTimeSecret. If not, see <http://www.gnu.org/licenses/>.
+ * along with ActualTime. If not, see <http://www.gnu.org/licenses/>.
  * -------------------------------------------------------------------------
  * @package   ActualTime
  * @author    the TICGAL team
- * @copyright Copyright (c) 2018-2025 TICGAL team
+ * @copyright Copyright (c) 2018-2026 TICGAL team
  * @license   AGPL License 3.0 or (at your option) any later version
  *            http://www.gnu.org/licenses/agpl-3.0-standalone.html
  * @link      https://www.tic.gal/
@@ -29,12 +29,12 @@
  * -------------------------------------------------------------------------
  */
 
-$USEDBREPLICATE = 1;
-$DBCONNECTION_REQUIRED = 0;
+use Glpi\Exception\Http\NotFoundHttpException;
+use GlpiPlugin\Actualtime\ReportStatistics;
 
-Session::checkLoginUser();
-if (!(new Plugin())->isActivated('actualtime')) {
-    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+// These reports are built on top of the "reports" plugin
+if (!Plugin::isPluginActive('reports') || !class_exists(PluginReportsAutoReport::class)) {
+    throw new NotFoundHttpException();
 }
 
 $report = new PluginReportsAutoReport(__('ActualTimeTotal'));
@@ -42,14 +42,14 @@ $report = new PluginReportsAutoReport(__('ActualTimeTotal'));
 new PluginReportsDateIntervalCriteria(
     $report,
     'glpi_tickets.closedate',
-    __("Close date")
+    __("Close date"),
 );
 //Filtro usuario
 new PluginReportsDropdownCriteria(
     $report,
     "glpi_tickets_users.users_id",
     "glpi_users",
-    __("Requester")
+    __("Requester"),
 );
 
 $report->displayCriteriasForm();
@@ -59,29 +59,28 @@ $report->setColumns([
         __('Ticket'),
         'Ticket',
         [
-            'with_navigate' => true
-        ]
+            'with_navigate' => true,
+        ],
     ),
     new PluginReportsColumnTimestamp(
         'duration',
-        __("Total duration")
+        __("Total duration"),
     ),
     new PluginReportsColumnTimestamp(
         'totalduration',
-        "ActualTime - " . __("Total duration")
+        "ActualTime - " . __("Total duration"),
     ),
     new PluginReportsColumnTimestamp(
         'diff',
-        __("Duration Diff", "actiontime")
+        __("Duration Diff", "actualtime"),
     ),
     new PluginReportsColumn(
         'diffpercent',
-        __("Duration Diff", "actiontime") . " (%)"
-    )
+        __("Duration Diff", "actualtime") . " (%)",
+    ),
 ]);
-$query = PluginActualtimeStatistics::ticketReportSql(
-    getEntitiesRestrictRequest('AND', 'glpi_tickets'),
-    $report->addSqlCriteriasRestriction()
-);
+$entities = array_map('intval', Session::getActiveEntities());
+$scope = "AND glpi_tickets.entities_id IN (" . (count($entities) ? implode(',', $entities) : '-1') . ")";
+$query = ReportStatistics::ticketReportSql($scope, $report->addSqlCriteriasRestriction());
 $report->setSqlRequest($query);
 $report->execute();

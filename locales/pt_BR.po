@@ -2,7 +2,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: ActualTime\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2024-11-06 14:55+0100\n"
+"POT-Creation-Date: 2026-10-01 12:26+0200\n"
 "Language: pt_BR\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -10,379 +10,216 @@ msgstr ""
 "X-Generator: Localazy (https://localazy.com)\n"
 "Plural-Forms: nplurals=2; plural=(n>=0 && n<=1) ? 0 : 1;\n"
 
-#. London fork: manual timer creation.
-msgid "Add a manual timer"
-msgstr "Adicionar apontamento manual"
-
-msgid "Enter the start and end of the period worked."
-msgstr "Informe o início e o término do período trabalhado."
-
-msgid "Existing timers"
-msgstr "Apontamentos existentes"
-
-msgid "Moving the start earlier overwrites previous periods in this task: fully covered entries are deleted and a partially covered entry ends at the new start. Changes are recorded in history."
-msgstr "Ao antecipar o início, o período editado prevalece nesta tarefa: apontamentos anteriores totalmente cobertos são excluídos e o parcialmente coberto termina no novo início. As alterações ficam no histórico."
-
-msgid "To overwrite previous periods, edit one timer at a time."
-msgstr "Para sobrescrever períodos anteriores, ajuste um apontamento por vez e salve."
-
-#, php-format
-msgid "Automatically adjusted to meet timer #%d."
-msgstr "Ajustado automaticamente para coincidir com o início do apontamento #%d."
-
-#, php-format
-msgid "Timer #%1$d was deleted because it was covered by timer #%2$d: %3$s - %4$s, technician #%5$d (%6$d seconds)."
-msgstr "Apontamento #%1$d excluído por ter sido coberto pelo apontamento #%2$d: %3$s - %4$s, técnico #%5$d (%6$d segundos)."
-
-msgid "Actual time follows the recorded technician; task duration follows the current assignee."
-msgstr "O tempo real segue o técnico do apontamento; a duração da tarefa segue o responsável atual."
-
-msgid "You do not have permission to control this timer."
-msgstr "Você não tem permissão para controlar este cronômetro."
-
-#, php-format
-msgid "Running tasks (%d)"
-msgstr "Tarefas em execução (%d)"
-
-#, php-format
-msgid "Task #%d"
-msgstr "Tarefa #%d"
-
-msgid "Start timer"
-msgstr "Iniciar cronômetro"
-
-msgid "Pause timer"
-msgstr "Pausar cronômetro"
-
-msgid "Resume timer"
-msgstr "Retomar cronômetro"
-
-msgid "Stop timer"
-msgstr "Encerrar cronômetro"
-
-msgid "Delete timer"
-msgstr "Excluir apontamento"
-
-msgid "Permanently delete this timer? Its dates and duration will remain in the item history."
-msgstr "Excluir definitivamente este apontamento? Os horários e a duração permanecerão no histórico do item."
-
-msgid "Confirm deletion"
-msgstr "Confirmar exclusão"
-
-msgid "Pause the running timer before deleting this entry."
-msgstr "Pause o cronômetro ativo antes de excluir este apontamento."
-
-msgid "Confirm the timer deletion before continuing."
-msgstr "Confirme a exclusão do apontamento antes de continuar."
-
-msgid "Timer deleted."
-msgstr "Apontamento excluído."
-
-msgid "Could not delete the timer."
-msgstr "Não foi possível excluir o apontamento."
-
-msgid "Could not delete the timer. No changes were saved."
-msgstr "Não foi possível excluir o apontamento. Nenhuma alteração foi salva."
-
-#, php-format
-msgid "Deleted timer #%1$d, task #%2$d, technician #%3$d: %4$s - %5$s (%6$d seconds)."
-msgstr "Apontamento excluído #%1$d, tarefa #%2$d, técnico #%3$d: %4$s - %5$s (%6$d segundos)."
-
-msgid "Edit start and end dates. For a running timer, only the start can be changed."
-msgstr "Edite o início e o término. Em um cronômetro ativo, somente o início pode ser alterado."
-
-#, php-format
-msgid "Timer #%d"
-msgstr "Apontamento #%d"
-
-msgid "Invalid timer task."
-msgstr "Tarefa do apontamento inválida."
-
-msgid "Could not save the timer changes."
-msgstr "Não foi possível salvar as alterações dos apontamentos."
-
-msgid "Close and reopen the timer editor before saving."
-msgstr "Feche e abra novamente o editor de apontamentos antes de salvar."
-
-msgid "One of the timers is unavailable. Reopen the editor."
-msgstr "Um dos apontamentos não está disponível. Abra novamente o editor."
-
-msgid "A timer changed while the editor was open. Review its latest values."
-msgstr "Um apontamento foi alterado enquanto o editor estava aberto. Confira os valores mais recentes."
-
-msgid "This timer changed. Its latest values are shown."
-msgstr "Este apontamento foi alterado. Os valores mais recentes estão sendo exibidos."
-
-msgid "Pause or stop the running timer before changing its end."
-msgstr "Pause ou encerre o cronômetro ativo antes de alterar o término."
-
-msgid "A running timer cannot start in the future."
-msgstr "Um cronômetro ativo não pode iniciar no futuro."
-
-msgid "Timer changes saved."
-msgstr "Alterações dos apontamentos salvas."
-
-msgid "No timer changes to save."
-msgstr "Nenhuma alteração nos apontamentos para salvar."
-
-msgid "Could not save the timer changes. No changes were saved."
-msgstr "Não foi possível salvar as alterações dos apontamentos. Nenhuma alteração foi salva."
-
-msgid "Could not update the timer. Refresh the task and try again."
-msgstr "Não foi possível atualizar o cronômetro. Atualize a tarefa e tente novamente."
-
-#, php-format
-msgid "Timer #%1$d, task #%2$d: %3$s / %4$s -> %5$s / %6$s."
-msgstr "Apontamento #%1$d, tarefa #%2$d: %3$s / %4$s -> %5$s / %6$s."
-
-msgid "Enter valid start and end dates."
-msgstr "Informe datas e horários válidos de início e término."
-
-msgid "The end must be later than the start."
-msgstr "O término deve ser posterior ao início."
-
-msgid "A completed timer cannot end in the future."
-msgstr "Um apontamento encerrado não pode terminar no futuro."
-
-msgid "The interval overlaps an existing timer for this task."
-msgstr "O intervalo coincide com um apontamento existente nesta tarefa."
-
-msgid "You do not have permission to modify these timers."
-msgstr "Você não tem permissão para modificar estes apontamentos."
-
-msgid "Could not save the manual timer."
-msgstr "Não foi possível salvar o apontamento manual."
-
-msgid "Could not update the task duration."
-msgstr "Não foi possível atualizar a duração da tarefa."
-
-msgid "Could not save the manual timer. No changes were saved."
-msgstr "Não foi possível salvar o apontamento manual. Nenhuma alteração foi salva."
-
-msgid "Manual timer added."
-msgstr "Apontamento manual adicionado."
-
-#, php-format
-msgid "Manual timer #%1$d, task #%2$d, technician #%3$d: %4$s - %5$s (%6$d seconds)."
-msgstr "Apontamento manual #%1$d, tarefa #%2$d, técnico #%3$d: %4$s - %5$s (%6$d segundos)."
-
-#: hook.php:343 hook.php:362 inc/task.class.php:87 inc/task.class.php:105
-#: inc/task.class.php:845 inc/task.class.php:851 inc/task.class.php:857
+#: report/actualtimetotal/actualtimetotal.php:74
+#: report/actualtimetotal/actualtimetotal.php:78
+#: report/actualtimeuser/actualtimeuser.php:78
+#: report/actualtimeuser/actualtimeuser.php:82 hook.php:405 hook.php:424
+#: src/Task.php:201 src/Task.php:219 src/Task.php:745 src/Task.php:751
+#: src/Task.php:757
 msgid "Duration Diff"
 msgstr "Diferença"
 
+#: hook.php:110 src/Config.php:68
+msgid "ActualTime"
+msgstr "ActualTime"
+
+#: hook.php:123 src/Running.php:101 src/Profile.php:127
+msgid "Running timers"
+msgstr "Temporizadores em execução "
+
+#: hook.php:136 src/Profile.php:143 src/Sourcetimer.php:199
+#: templates/timer/task_timer.html.twig:49
+msgid "Modify timers"
+msgstr "Modificar temporizadores"
+
 #. TRANS: d is a symbol for days in a time (displays: 3d)
-#: ajax/timer.php:70
+#: ajax/timer.php:82
 #, php-format
 msgid "%dd"
 msgstr "%dd"
 
 #. TRANS: h is a symbol for hours in a time (displays: 3h)
-#: ajax/timer.php:74
+#: ajax/timer.php:86
 #, php-format
 msgid "%dh"
 msgstr "%dh"
 
 #. TRANS: min is a symbol for minutes in a time (displays: 3min)
-#: ajax/timer.php:78
+#: ajax/timer.php:90
 #, php-format
 msgid "%dmin"
 msgstr "%d min"
 
 #. TRANS: s is a symbol for seconds in a time (displays: 3s)
-#: ajax/timer.php:82
+#: ajax/timer.php:94
 #, php-format
 msgid "%ds"
 msgstr "%ds"
 
-#: ajax/timer.php:93
+#: ajax/timer.php:105
 msgid "Timer started on"
 msgstr "Cronômetro iniciado no"
 
-#: inc/config.class.php:65
-msgid "ActualTime Setup"
-msgstr "ActualTime Setup"
-
-#: inc/config.class.php:99
-msgid "In Standard interface only (default)"
-msgstr "Somente na interface padrão (standard)"
-
-#: inc/config.class.php:100
-msgid "Both in Standard and Helpdesk interfaces"
-msgstr "Tanto na interface padrão quanto na helpdesk"
-
-#: inc/config.class.php:106
-msgid "Enable timer on tasks"
-msgstr "Habilitar cronômetro nas tarefas"
-
-#: inc/config.class.php:118
-msgid "Display pop-up window with current running timer"
-msgstr "Janela pop-up com temporizador em tempo real"
-
-#: inc/config.class.php:124
-msgid "Display actual time in closed task box ('Processing ticket' list)"
-msgstr ""
-"Exibe o tempo atual na janela de tarefas fechada(lista de 'ticket em "
-"processamento')"
-
-#: inc/config.class.php:130
-msgid "Automatically open task with timer running"
-msgstr "Abre tarefas com temporizador em execução automaticamente"
-
-#: inc/config.class.php:136
-msgid "Automatically update the duration"
-msgstr "Atualiza automaticamente a duração"
-
-#: inc/config.class.php:142
-msgid "Enable Timer Only on Scheduled Task Day"
-msgstr "Enable Timer Only on Scheduled Task Day"
-
-#: inc/config.class.php:148
-msgid "Enable Timer Only on Task's Start Day"
-msgstr "Enable Timer Only on Task's Start Day"
-
-#: inc/dashboard.class.php:48
+#: src/Dashboard.php:53
 msgid "Top 20 Actualtime tasks per day"
 msgstr "Top 20 tarefas actualtime por dia"
 
-#: inc/dashboard.class.php:56
+#: src/Dashboard.php:61
 msgid "Bottom 20 Actualtime tasks per day"
 msgstr "20 tarefas actualtime mais baixas por dia"
 
-#: inc/dashboard.class.php:64
+#: src/Dashboard.php:69
 msgid "Top 20 Actualtime usage (hours)"
 msgstr "Top 20 usos actualtime (horas)"
 
-#: inc/dashboard.class.php:72
+#: src/Dashboard.php:77
 msgid "Bottom 20 Actualtime usage (hours)"
 msgstr "20 usos inferiores actualtime(horas)"
 
-#: inc/dashboard.class.php:79
+#: src/Dashboard.php:85
 msgid "Top 20 % Actualtime usage per day"
 msgstr "Top 20% de uso actualtime por dia"
 
-#: inc/dashboard.class.php:87
+#: src/Dashboard.php:93
 msgid "Bottom 20 % Actualtime usage per day"
 msgstr "20% de usos inferiores actualtime por dia"
 
-#: inc/profile.class.php:103
-msgid "General"
-msgstr "General"
-
-#: inc/profile.class.php:138 inc/running.class.php:71
-msgid "Running timers"
-msgstr "Temporizadores em execução "
-
-#: inc/profile.class.php:154 inc/sourcetimer.class.php:173
-#: inc/sourcetimer.class.php:188 inc/task.class.php:476
-msgid "Modify timers"
-msgstr "Modify timers"
-
-#: inc/running.class.php:76
+#: src/Running.php:106
 msgid "Update every (s)"
 msgstr "Atualizado a cada (s)"
 
-#: inc/sourcetimer.class.php:53
-msgid "Modify tickets"
-msgstr "Modify tickets"
+#: src/Config.php:104
+msgid "In Standard interface only (default)"
+msgstr "Somente na interface padrão (standard)"
 
-#: inc/sourcetimer.class.php:54
-msgid "Modify changes"
-msgstr "Modify changes"
+#: src/Config.php:105
+msgid "Both in Standard and Helpdesk interfaces"
+msgstr "Em ambas interfaces, Padrão e Helpdesk"
 
-#: inc/sourcetimer.class.php:55
-msgid "Modify projects"
-msgstr "Modify projects"
-
-#: inc/task.class.php:321 inc/task.class.php:482
-msgid "Actual Duration"
-msgstr "Duração real"
-
-#: inc/task.class.php:332 inc/task.class.php:493
-msgid "Partial actual duration"
-msgstr "Duração real parcial"
-
-#: inc/task.class.php:970
+#: src/Task.php:873
 msgid "Original end date"
-msgstr "Original end date"
+msgstr "Data final original"
 
-#: inc/task.class.php:971
+#: src/Task.php:874
 msgid "Original duration"
-msgstr "Original duration"
+msgstr "Duração original"
 
-#: inc/task.class.php:972
+#: src/Task.php:875
 #, php-format
 msgid "First modification by %s"
-msgstr "First modification by %s"
+msgstr "Primeira modificação por %s"
 
-#: inc/task.class.php:1362 inc/task.class.php:1368
+#: src/Task.php:1186 src/Task.php:1192
 #, php-format
-msgid "You cannot start a timer because the task was scheduled for %d."
-msgstr "You cannot start a timer because the task was scheduled for %d."
+msgid "You cannot start a timer because the task was scheduled for %s."
+msgstr ""
+"Você não pode iniciar um cronômetro porque a tarefa foi agendada para %s."
 
-#: inc/task.class.php:1392
+#: src/Task.php:1216
 msgid "You cannot add a timer on a different day."
-msgstr "You cannot add a timer on a different day."
+msgstr "Você não pode adicionar um cronômetro em um dia diferente."
 
-#: inc/task.class.php:1435
+#: src/Task.php:1264
 msgid "Today is marked as absence you can not initialize the timer"
 msgstr "Hoje está marcado como ausência, você não pode iniciar o temporizador"
 
-#: inc/task.class.php:1441
-msgid "Timer has not been initialized"
-msgstr "A tarefa não foi inicializada"
-
-#: inc/task.class.php:1458
+#: src/Task.php:1288
 msgid "You are already doing a waypoint"
 msgstr "Você já está fazendo um ponto de referência"
 
-#: inc/task.class.php:1495 inc/task.class.php:1500
+#: src/Task.php:1325 src/Task.php:1330
 msgid "Technician not in charge of the task"
 msgstr "Técnico não encarregado da tarefa"
 
-#: inc/task.class.php:1506
+#: src/Task.php:1336
 msgid "A user is already performing the task"
 msgstr "Outro usuário já está realizando a tarefa"
 
-#: inc/task.class.php:1556
+#: src/Task.php:1388
 #, php-format
 msgid "You are already working on %s"
-msgstr "You are already working on %s"
+msgstr "Você já está trabalhando em %s"
 
-#: inc/task.class.php:1587
+#: src/Task.php:1415
 msgid "Timer started"
 msgstr "Cronômetro iniciado"
 
-#: inc/task.class.php:1661 inc/task.class.php:1776 inc/task.class.php:1834
+#: src/Task.php:1519 src/Task.php:1646 src/Task.php:1710
 msgid "Timer completed"
 msgstr "Cronômetro finalizado"
 
-#: inc/task.class.php:1699 inc/task.class.php:1813
+#: src/Task.php:1560 src/Task.php:1686
 msgid "Only the user who initiated the task can close it"
 msgstr "Somente o usuário que iniciou a tarefa pode encerrá-la"
 
-#: inc/task.class.php:1702
+#: src/Task.php:1563
 msgid "The task had not been initialized"
 msgstr "A tarefa não foi inicializada"
 
-#: inc/planning.class.php
-msgid "Save the event before starting a timer."
-msgstr "Salve o evento para iniciar o cronômetro."
+#: src/Sourcetimer.php:64
+msgid "Modify tickets"
+msgstr "Modificar tickets"
 
-#: inc/planning.class.php
-msgid "Recurring events share the same accumulated time. Stopping completes the whole series."
-msgstr "Eventos recorrentes compartilham o tempo acumulado. Finalizar conclui toda a série."
+#: src/Sourcetimer.php:65
+msgid "Modify changes"
+msgstr "Modificar mudanças"
 
-#: inc/planning.class.php
-msgid "Modify planning timers"
-msgstr "Modificar apontamentos dos planejamentos"
+#: src/Sourcetimer.php:66
+msgid "Modify projects"
+msgstr "Modificar projetos"
 
-#: inc/task.class.php
-#, php-format
-msgid "You cannot start a timer before the scheduled start (%s)."
-msgstr "Você só pode iniciar o cronômetro a partir do horário planejado (%s)."
+#: src/Sourcetimer.php:67
+msgid "Modify problems"
+msgstr "Modify problems"
 
-#: inc/runtime.class.php
-#, php-format
-msgid "Running timers (%d)"
-msgstr "Cronômetros em execução (%d)"
+#: templates/forms/modify_timers.html.twig:24
+msgid "Task limit"
+msgstr ""
+
+#: templates/forms/config.html.twig:19
+msgid "Enable timer on tasks"
+msgstr ""
+
+#: templates/forms/config.html.twig:26
+msgid "Display pop-up window with current running timer"
+msgstr ""
+
+#: templates/forms/config.html.twig:33
+msgid "Display actual time in closed task box ('Processing ticket' list)"
+msgstr ""
+
+#: templates/forms/config.html.twig:40
+msgid "Automatically open task with timer running"
+msgstr ""
+
+#: templates/forms/config.html.twig:47
+#, fuzzy
+msgid "Automatically update the duration"
+msgstr "Duração real parcial"
+
+#: templates/forms/config.html.twig:54
+msgid "Enable Timer Only on Scheduled Task Day"
+msgstr ""
+
+#: templates/forms/config.html.twig:61
+msgid "Enable Timer Only on Task's Start Day"
+msgstr ""
+
+#: templates/forms/config.html.twig:68
+msgid "Task limit in hours for ActualTime"
+msgstr ""
+
+#: templates/timer/task_timer.html.twig:56
+msgid "Actual Duration"
+msgstr "Duração real"
+
+#: templates/timer/task_timer.html.twig:78
+msgid "Partial actual duration"
+msgstr "Duração real parcial"
+
+#: templates/timer/autostart.html.twig:35
+msgid "Autostart"
+msgstr ""
+
+#~ msgid "Timer has not been initialized"
+#~ msgstr "A tarefa não foi inicializada"

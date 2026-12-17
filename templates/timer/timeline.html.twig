@@ -1,0 +1,71 @@
+{#
+ # -------------------------------------------------------------------------
+ # ActualTime plugin for GLPI
+ # Copyright (C) 2018-2026 by the TICGAL Team.
+ # https://www.tic.gal/
+ # -------------------------------------------------------------------------
+ # LICENSE
+ # This file is part of the ActualTime plugin.
+ # ActualTime plugin is free software; you can redistribute it and/or modify
+ # it under the terms of the GNU General Public License as published by
+ # the Free Software Foundation; either version 3 of the License, or
+ # (at your option) any later version.
+ # ActualTime plugin is distributed in the hope that it will be useful,
+ # but WITHOUT ANY WARRANTY; without even the implied warranty of
+ # MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ # GNU General Public License for more details.
+ # You should have received a copy of the GNU General Public License
+ # along with ActualTime. If not, see <http://www.gnu.org/licenses/>.
+ # -------------------------------------------------------------------------
+ # @package   ActualTime
+ # @author    the TICGAL team
+ # @copyright Copyright (c) 2018-2026 TICGAL team
+ # @license   AGPL License 3.0 or (at your option) any later version
+ #            http://www.gnu.org/licenses/agpl-3.0-standalone.html
+ # @link      https://www.tic.gal/
+ # @since     2018
+ # -------------------------------------------------------------------------
+ #}
+
+{# Timer of a task in the ITIL timeline: total time in the header and start/pause button #}
+
+{% if show_box %}
+    {% set box %}
+        <span class="badge text-wrap ms-1 d-none d-md-block" style="color: {{ active ? 'red' : 'black' }};{{ is_modified ? ' font-style: italic;' : '' }}">
+            <i id="actualtime_faclock_{{ itemtype }}_{{ task_id }}_{{ rand }}" class="{{ time > 0 ? 'ti ti-clock' : '' }}"></i>
+            <span data-actualtime-task="{{ itemtype }}:{{ task_id }}" id="actualtime_timer_{{ itemtype }}_{{ task_id }}_box_{{ rand }}"></span>
+        </span>
+    {% endset %}
+    <div id="actualtime_anchor_{{ task_id }}_{{ rand }}"></div>
+{% endif %}
+
+{% if show_button %}
+    {% if not runnable %}
+        {% set start = {action: '', color: 'gray', icon: 'ti ti-player-play', disabled: true} %}
+    {% elseif active %}
+        {% set start = {action: 'pause', color: 'orange', icon: 'ti ti-player-pause', disabled: false} %}
+    {% else %}
+        {% set start = {action: 'start', color: 'green', icon: time > 0 ? 'ti ti-player-track-next' : 'ti ti-player-play', disabled: false} %}
+    {% endif %}
+    {% set button %}
+        <div class="ms-auto col-auto">
+            <button type="button" class="btn btn-icon btn-sm mt-1" id="actualtime_button_{{ itemtype }}_{{ task_id }}_1_{{ rand }}" action="{{ start.action }}"
+                    style="background-color: {{ start.color }}; color: white; width: 20px; height: 20px;" {{ start.disabled ? 'disabled' : '' }}>
+                <span class="d-none d-md-block"><i class="{{ start.icon }}"></i></span>
+            </button>
+        </div>
+    {% endset %}
+{% endif %}
+
+{% set config = {
+    itemtype: itemtype,
+    task_id: task_id,
+    rand: rand,
+    time: time,
+    show_box: show_box,
+    show_button: show_button,
+    auto_open: auto_open,
+    box: show_box ? box : '',
+    button: show_button ? button : ''
+} %}
+<span hidden data-actualtime-init="timeline" data-config="{{ config|json_encode }}"></span>

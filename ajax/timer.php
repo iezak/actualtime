@@ -3,7 +3,7 @@
 /**
  * -------------------------------------------------------------------------
  * ActualTime plugin for GLPI
- * Copyright (C) 2018-2025 by the TICGAL Team.
+ * Copyright (C) 2018-2026 by the TICGAL Team.
  * https://www.tic.gal/
  * -------------------------------------------------------------------------
  * LICENSE
@@ -17,11 +17,11 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  * You should have received a copy of the GNU General Public License
- * along withOneTimeSecret. If not, see <http://www.gnu.org/licenses/>.
+ * along with ActualTime. If not, see <http://www.gnu.org/licenses/>.
  * -------------------------------------------------------------------------
  * @package   ActualTime
  * @author    the TICGAL team
- * @copyright Copyright (c) 2018-2025 TICGAL team
+ * @copyright Copyright (c) 2018-2026 TICGAL team
  * @license   AGPL License 3.0 or (at your option) any later version
  *            http://www.gnu.org/licenses/agpl-3.0-standalone.html
  * @link      https://www.tic.gal/
@@ -29,83 +29,96 @@
  * -------------------------------------------------------------------------
  */
 
+use Glpi\Application\View\TemplateRenderer;
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use Glpi\RichText\UserMention;
+use GlpiPlugin\Actualtime\TimerState;
+use GlpiPlugin\Actualtime\Task;
+
+header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
-Session::checkLoginUser();
-if (!(new Plugin())->isActivated('actualtime')) {
-    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+
+if (Session::getLoginUserID() === false || !isset($_SESSION['glpiactiveprofile'])) {
+    http_response_code(204);
+    exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
-    header("Content-Type: application/json; charset=UTF-8");
-    $type = $_POST['itemtype'] ?? null;
-    $task_id = $_POST['task_id'] ?? null;
-    switch ($_POST['action']) {
+/** @var \Glpi\Config\ConfigContainer $CFG_GLPI */
+global $CFG_GLPI;
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST["action"])) {
+    header('Content-Type: application/json; charset=UTF-8');
+    $task_id = (int) ($_POST["task_id"] ?? 0);
+    $itemtype = $_POST["itemtype"] ?? '';
+    if ($task_id <= 0 || !Task::isAllowedItemtype($itemtype)) {
+        http_response_code(400);
+        exit;
+    }
+    switch ($_POST["action"]) {
         case 'start':
-            $result = PluginActualtimeTask::startTimer($task_id, $type, PluginActualtimeTask::WEB);
+            $result = Task::startTimer($task_id, $itemtype, Task::WEB);
+            echo json_encode($result);
             break;
         case 'end':
-            $result = PluginActualtimeTask::stopTimer($task_id, $type, PluginActualtimeTask::WEB);
+            $result = Task::stopTimer($task_id, $itemtype, Task::WEB);
+            echo json_encode($result);
             break;
         case 'pause':
-            $result = PluginActualtimeTask::pauseTimer($task_id, $type, PluginActualtimeTask::WEB);
-            break;
-        case 'count':
-            try {
-                PluginActualtimeRuntime::taskContext($type, $task_id);
-                $result = max(0, PluginActualtimeTask::totalEndTime($task_id, $type));
-            } catch (InvalidArgumentException | RuntimeException $error) {
-                throw new \Glpi\Exception\Http\AccessDeniedHttpException();
-            }
+            $result = Task::pauseTimer($task_id, $itemtype, Task::WEB);
+            echo json_encode($result);
             break;
         default:
+            // SEC-09: the unused 'count' action was removed; unknown actions are rejected
             http_response_code(400);
-            $result = ['type' => 'warning', 'message' => __('Invalid timer task.', 'actualtime')];
+            exit;
     }
-    echo json_encode($result);
-    exit;
-}
-
-// Read the periods shown behind a planning correction iframe after a save/close.
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['segments'])) {
-    header("Content-Type: application/json; charset=UTF-8");
+} elseif (isset($_GET['segments'])) {
+    $type = $_GET['itemtype'] ?? null;
+    $task_id = $_GET['task_id'] ?? null;
     try {
-        $type = $_GET['itemtype'] ?? null;
-        $task_id = $_GET['task_id'] ?? null;
-        if ($type !== PlanningExternalEvent::class) {
-            throw new InvalidArgumentException(__('Invalid timer task.', 'actualtime'));
-        }
-        PluginActualtimeRuntime::taskContext($type, $task_id);
-        echo json_encode(['segment' => PluginActualtimeTask::getSegment((int)$task_id, $type)]);
+        TimerState::taskContext($type, $task_id);
     } catch (InvalidArgumentException | RuntimeException $error) {
-        throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+        throw new AccessDeniedHttpException();
     }
-    exit;
-}
-
-if ($_SERVER['REQUEST_METHOD'] === 'GET' && isset($_GET['footer'])) {
-    header("Content-Type: application/json; charset=UTF-8");
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(['segment' => Task::getSegment((int) $task_id, $type)]);
+} elseif (isset($_GET['footer'])) {
     $raw = $_GET['watch'] ?? '';
     $watch = is_string($raw) && strlen($raw) <= 16384 ? json_decode($raw, true) : [];
-    echo json_encode(PluginActualtimeRuntime::footerData(is_array($watch) ? $watch : []));
-    exit;
+    header('Content-Type: application/json; charset=UTF-8');
+    echo json_encode(TimerState::footerData(is_array($watch) ? $watch : []));
+} elseif (isset($_GET['showform'])) {
+    $task_id = $_GET['task_id'] ?? null;
+    $itemtype = $_GET['itemtype'] ?? null;
+    try {
+        ['task' => $item, 'parent' => $parent] = TimerState::taskContext($itemtype, $task_id);
+    } catch (InvalidArgumentException | RuntimeException $error) {
+        throw new AccessDeniedHttpException();
+    }
+    $task_id = $item->getID();
+    $parent_id = $parent->getID();
+    echo  "<div class='modal-header'>";
+    echo "<h4 class='modal-title'>" . __s('Update of a task') . "</h4>";
+    echo "<button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='" . __s("Close") . "'>";
+    echo "</button>";
+    echo "</div>";
+    echo "<div class='modal-body'>";
+    echo "<div class='center'>";
+    $url = Task::getRedirectURL($parent, (int) $parent_id);
+    echo "<a class='btn btn-outline-secondary' href='" . htmlescape($url) . "'>";
+    echo "<i class='ti ti-eye'></i><span>" . __s("View this item in its context") . "</span></a>";
+    echo "</div><hr>";
+    if ($item instanceof CommonITILTask && $parent instanceof CommonITILObject) {
+        // Same context as the core timeline (ajax/timeline.php), required by form_task.html.twig
+        TemplateRenderer::getInstance()->display('components/itilobject/timeline/form_task.html.twig', [
+            'item'               => $parent,
+            'subitem'            => $item,
+            'mention_options'    => UserMention::getMentionOptions($parent),
+            'has_pending_reason' => PendingReason_Item::getForItem($parent) !== false,
+            'params'             => ['parent' => $parent],
+        ]);
+    } else {
+        // Project task
+        $item->showForm($task_id, $item instanceof PlanningExternalEvent ? [] : ['parent' => $parent]);
+    }
+    echo "</div>";
 }
-
-if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !isset($_GET['showform'])) {
-    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
-}
-$itemtype = $_GET['itemtype'] ?? null;
-$task_id = $_GET['task_id'] ?? null;
-try {
-    ['task' => $item, 'parent' => $parent] = PluginActualtimeRuntime::taskContext($itemtype, $task_id);
-} catch (InvalidArgumentException | RuntimeException $error) {
-    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
-}
-header("Content-Type: text/html; charset=UTF-8");
-$title = $item instanceof PlanningExternalEvent ? $item->getTypeName(1) : __('Update of a task');
-echo "<div class='modal-header'><h4 class='modal-title'>" . htmlspecialchars($title, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . " #" . (int)$task_id . "</h4>";
-echo "<button type='button' class='btn-close' data-bs-dismiss='modal' aria-label='" . __s('Close') . "'></button></div>";
-echo "<div class='modal-body'><div class='center'>";
-echo "<a class='btn btn-outline-secondary' href='" . htmlspecialchars($parent->getFormURLWithID($parent->getID()), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') . "'>";
-echo "<i class='ti ti-eye'></i><span>" . __s("View this item in its context") . "</span></a></div><hr>";
-$item->showForm((int)$task_id, $item instanceof PlanningExternalEvent ? [] : ['parent' => $parent]);
-echo "</div>";

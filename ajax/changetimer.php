@@ -3,7 +3,7 @@
 /**
  * -------------------------------------------------------------------------
  * ActualTime plugin for GLPI
- * Copyright (C) 2018-2025 by the TICGAL Team.
+ * Copyright (C) 2018-2026 by the TICGAL Team.
  * https://www.tic.gal/
  * -------------------------------------------------------------------------
  * LICENSE
@@ -17,11 +17,11 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  * You should have received a copy of the GNU General Public License
- * along withOneTimeSecret. If not, see <http://www.gnu.org/licenses/>.
+ * along with ActualTime. If not, see <http://www.gnu.org/licenses/>.
  * -------------------------------------------------------------------------
  * @package   ActualTime
  * @author    the TICGAL team
- * @copyright Copyright (c) 2018-2025 TICGAL team
+ * @copyright Copyright (c) 2018-2026 TICGAL team
  * @license   AGPL License 3.0 or (at your option) any later version
  *            http://www.gnu.org/licenses/agpl-3.0-standalone.html
  * @link      https://www.tic.gal/
@@ -29,6 +29,9 @@
  * -------------------------------------------------------------------------
  */
 
+use Glpi\Exception\Http\AccessDeniedHttpException;
+use GlpiPlugin\Actualtime\Sourcetimer;
+use GlpiPlugin\Actualtime\ManualTimerEditor;
 
 header("Content-Type: text/html; charset=UTF-8");
 Html::header_nocache();
@@ -37,18 +40,9 @@ Session::checkLoginUser();
 
 $itemtype = $_GET['itemtype'] ?? null;
 $task_id = $_GET['task_id'] ?? null;
-if (!(new Plugin())->isActivated('actualtime') || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)) {
-    throw new \Glpi\Exception\Http\AccessDeniedHttpException();
+if ($_SERVER['REQUEST_METHOD'] !== 'GET' || !Plugin::isPluginActive('actualtime') || !Sourcetimer::canModify($itemtype, $task_id)) {
+    throw new AccessDeniedHttpException();
 }
-
-Html::popHeader(
-    __('Modify timers', 'actualtime'),
-    $_SERVER['PHP_SELF'],
-    false,
-    '',
-    '',
-    PluginActualtimeSourcetimer::getType()
-);
-$source = new PluginActualtimeSourcetimer();
-$source->modalForm($itemtype, (int)$task_id);
+Html::popHeader(__('Modify timers', 'actualtime'), Sourcetimer::getFormURL(), true, 'actualtime', 'sourcetimer');
+ManualTimerEditor::show($itemtype, (int) $task_id);
 Html::popFooter();

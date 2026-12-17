@@ -1,2 +1,8 @@
 composer.lock
 vendor
+docs/*
+!docs/testing/
+docs/testing/*
+!docs/testing/TESTING-dev.md
+!docs/testing/QA-TESTING.html
+.phpunit.cache

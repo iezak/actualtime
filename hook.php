@@ -3,7 +3,7 @@
 /**
  * -------------------------------------------------------------------------
  * ActualTime plugin for GLPI
- * Copyright (C) 2018-2025 by the TICGAL Team.
+ * Copyright (C) 2018-2026 by the TICGAL Team.
  * https://www.tic.gal/
  * -------------------------------------------------------------------------
  * LICENSE
@@ -17,17 +17,25 @@
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
  * GNU General Public License for more details.
  * You should have received a copy of the GNU General Public License
- * along withOneTimeSecret. If not, see <http://www.gnu.org/licenses/>.
+ * along with ActualTime. If not, see <http://www.gnu.org/licenses/>.
  * -------------------------------------------------------------------------
  * @package   ActualTime
  * @author    the TICGAL team
- * @copyright Copyright (c) 2018-2025 TICGAL team
+ * @copyright Copyright (c) 2018-2026 TICGAL team
  * @license   AGPL License 3.0 or (at your option) any later version
  *            http://www.gnu.org/licenses/agpl-3.0-standalone.html
  * @link      https://www.tic.gal/
  * @since     2018
  * -------------------------------------------------------------------------
  */
+
+use Glpi\DBAL\QueryExpression;
+use GlpiPlugin\Actualtime\Config;
+use GlpiPlugin\Actualtime\Dashboard;
+use GlpiPlugin\Actualtime\Profile as ActualtimeProfile;
+use GlpiPlugin\Actualtime\Running;
+use GlpiPlugin\Actualtime\Sourcetimer;
+use GlpiPlugin\Actualtime\Task;
 
 /**
  * plugin_actualtime_install
@@ -39,20 +47,12 @@ function plugin_actualtime_install(): bool
 {
     $migration = new Migration(PLUGIN_ACTUALTIME_VERSION);
 
-   // Parse inc directory
-    foreach (glob(__DIR__ . '/inc/*') as $filepath) {
-       // Load *.class.php files and get the class name
-        if (preg_match("/inc.(.+)\.class.php/", $filepath, $matches)) {
-            $classname = 'PluginActualtime' . ucfirst($matches[1]);
-            include_once($filepath);
-           // If the install method exists, load it
-            if (method_exists($classname, 'install')) {
-                $classname::install($migration);
-            }
-        }
-    }
+    Config::install($migration);
+    Dashboard::install($migration);
+    Sourcetimer::install($migration);
+    Task::install($migration);
 
-   // Execute the whole migration
+    // Execute the whole migration
     $migration->executeMigration();
 
     return true;
@@ -66,7 +66,7 @@ function plugin_actualtime_install(): bool
  */
 function plugin_actualtime_item_stats($item): void
 {
-    PluginActualtimeTask::showStats($item);
+    Task::showStats($item);
 }
 
 /**
@@ -77,7 +77,7 @@ function plugin_actualtime_item_stats($item): void
  */
 function plugin_actualtime_item_update($item)
 {
-    return PluginActualtimeTask::preUpdate($item);
+    return Task::preUpdate($item);
 }
 
 /**
@@ -88,7 +88,62 @@ function plugin_actualtime_item_update($item)
  */
 function plugin_actualtime_item_add($item)
 {
-    PluginActualtimeTask::afterAdd($item);
+    Task::afterAdd($item);
+}
+
+/**
+ * plugin_actualtime_getAddSearchOptionsNew
+ *
+ * @param  string $itemtype
+ * @return array
+ */
+function plugin_actualtime_getAddSearchOptionsNew(string $itemtype): array
+{
+    if ($itemtype !== Profile::class && $itemtype !== 'Profile') {
+        return [];
+    }
+
+    return [
+        [
+            'id'         => 3979,
+            'table'      => 'glpi_profilerights',
+            'field'      => 'rights',
+            'name'       => __('ActualTime', 'actualtime'),
+            'datatype'   => 'right',
+            'rightclass' => Task::class,
+            'rightname'  => Task::$rightname,
+            'joinparams' => [
+                'jointype'  => 'child',
+                'condition' => ['NEWTABLE.name' => Task::$rightname],
+            ],
+        ],
+        [
+            'id'         => 3980,
+            'table'      => 'glpi_profilerights',
+            'field'      => 'rights',
+            'name'       => __('Running timers', 'actualtime'),
+            'datatype'   => 'right',
+            'rightclass' => Running::class,
+            'rightname'  => Running::$rightname,
+            'joinparams' => [
+                'jointype'  => 'child',
+                'condition' => ['NEWTABLE.name' => Running::$rightname],
+            ],
+        ],
+        [
+            'id'         => 3981,
+            'table'      => 'glpi_profilerights',
+            'field'      => 'rights',
+            'name'       => __('Modify timers', 'actualtime'),
+            'datatype'   => 'right',
+            'rightclass' => Sourcetimer::class,
+            'rightname'  => Sourcetimer::$rightname,
+            'joinparams' => [
+                'jointype'  => 'child',
+                'condition' => ['NEWTABLE.name' => Sourcetimer::$rightname],
+            ],
+        ],
+    ];
 }
 
 /**
@@ -103,13 +158,13 @@ function plugin_actualtime_postshowitem($params = []): void
     if (is_null($item)) {
         return;
     }
-    PluginActualtimeTask::postShowItem($params);
+    Task::postShowItem($params);
 
     if (
         isset($_SESSION['glpiactiveprofile']['interface'])
         && $_SESSION['glpiactiveprofile']['interface'] == 'central'
     ) {
-        PluginActualtimeSourcetimer::postShowItem($params);
+        Sourcetimer::postShowItem($params);
     }
 }
 
@@ -142,31 +197,32 @@ function plugin_actualtime_preSolutionAdd(ITILSolution $solution): void
 
         $query = [
             'SELECT' => [
-                PluginActualtimeTask::getTable() . '.id',
-                PluginActualtimeTask::getTable() . '.items_id',
+                Task::getTable() . '.id',
+                Task::getTable() . '.items_id',
             ],
             'FROM' => $ttask,
             'INNER JOIN' => [
-                PluginActualtimeTask::getTable() => [
+                Task::getTable() => [
                     'ON' => [
-                        PluginActualtimeTask::getTable() => 'items_id',
-                        $ttask => 'id', [
+                        Task::getTable() => 'items_id',
+                        $ttask => 'id',
+                        [
                             'AND' => [
-                                PluginActualtimeTask::getTable() . '.itemtype' => $taskitemtype,
-                            ]
-                        ]
-                    ]
+                                Task::getTable() . '.itemtype' => $taskitemtype,
+                            ],
+                        ],
+                    ],
                 ],
             ],
             'WHERE' => [
                 $parent_key => $parent_id,
                 'actual_end' => null,
-            ]
+            ],
         ];
         foreach ($DB->request($query) as $id => $row) {
             $task_id = $row['items_id'];
 
-            PluginActualtimeTask::stopTimer($task_id, $taskitemtype, PluginActualtimeTask::AUTO);
+            Task::stopTimer($task_id, $taskitemtype, Task::AUTO);
         }
     }
 }
@@ -180,18 +236,18 @@ function plugin_actualtime_preSolutionAdd(ITILSolution $solution): void
 function plugin_actualtime_item_purge(CommonDBTM $item): void
 {
     if ($item instanceof PlanningExternalEvent) {
-        PluginActualtimePlanning::purge($item);
+        \GlpiPlugin\Actualtime\PlanningTimers::purge($item);
         return;
     }
     /** @var \DBmysql $DB */
     global $DB;
 
     $DB->delete(
-        PluginActualtimeTask::getTable(),
+        Task::getTable(),
         [
             'items_id' => $item->fields['id'],
             'itemtype' => $item->getType(),
-        ]
+        ],
     );
 }
 
@@ -206,7 +262,7 @@ function plugin_actualtime_parent_delete(CommonITILObject $parent): void
     /** @var \DBmysql $DB */
     global $DB;
 
-    $tactualtime = PluginActualtimeTask::getTable();
+    $tactualtime = Task::getTable();
     $tparent = $parent::getTable();
     $taskitemtype = $parent->getTaskClass();
     $ttask = $taskitemtype::getTable();
@@ -221,25 +277,26 @@ function plugin_actualtime_parent_delete(CommonITILObject $parent): void
             $ttask => [
                 'ON' => [
                     $ttask => 'id',
-                    $tactualtime => 'items_id', [
+                    $tactualtime => 'items_id',
+                    [
                         'AND' => [
                             $tactualtime . '.itemtype' => $taskitemtype,
-                        ]
-                    ]
-                ]
+                        ],
+                    ],
+                ],
             ],
             $tparent => [
                 'ON' => [
                     $tparent => 'id',
-                    $ttask =>  $parent->getForeignKeyField()
-                ]
-            ]
+                    $ttask =>  $parent->getForeignKeyField(),
+                ],
+            ],
         ],
         'WHERE' => [
             'NOT' => [$tactualtime . '.actual_begin' => null],
             $tactualtime . '.actual_end' => null,
-            $tparent . '.id' => $parent->fields['id']
-        ]
+            $tparent . '.id' => $parent->fields['id'],
+        ],
     ];
     foreach ($DB->request($query) as $result) {
         $seconds = (strtotime(date("Y-m-d H:i:s")) - strtotime($result['actual_begin']));
@@ -248,11 +305,11 @@ function plugin_actualtime_parent_delete(CommonITILObject $parent): void
             [
                 'actual_end'        => date("Y-m-d H:i:s"),
                 'actual_actiontime' => $seconds,
-                'origin_end'        => PluginActualtimeTask::AUTO,
+                'origin_end'        => Task::AUTO,
             ],
             [
-                'id' => $result['id']
-            ]
+                'id' => $result['id'],
+            ],
         );
     }
 }
@@ -268,7 +325,7 @@ function plugin_actualtime_project_delete(Project $project): void
     /** @var \DBmysql $DB */
     global $DB;
 
-    $tactualtime = PluginActualtimeTask::getTable();
+    $tactualtime = Task::getTable();
     $ttask = ProjectTask::getTable();
 
     $query = [
@@ -281,19 +338,20 @@ function plugin_actualtime_project_delete(Project $project): void
             $ttask => [
                 'ON' => [
                     $ttask => 'id',
-                    $tactualtime => 'items_id', [
+                    $tactualtime => 'items_id',
+                    [
                         'AND' => [
                             $tactualtime . '.itemtype' => 'ProjectTask',
-                        ]
-                    ]
-                ]
+                        ],
+                    ],
+                ],
             ],
         ],
         'WHERE' => [
             'NOT' => [$tactualtime . '.actual_begin' => null],
             $tactualtime . '.actual_end' => null,
-            $ttask . '.projects_id' => $project->fields['id']
-        ]
+            $ttask . '.projects_id' => $project->fields['id'],
+        ],
     ];
     foreach ($DB->request($query) as $result) {
         $seconds = (strtotime(date("Y-m-d H:i:s")) - strtotime($result['actual_begin']));
@@ -302,13 +360,31 @@ function plugin_actualtime_project_delete(Project $project): void
             [
                 'actual_end'        => date("Y-m-d H:i:s"),
                 'actual_actiontime' => $seconds,
-                'origin_end'        => PluginActualtimeTask::AUTO,
+                'origin_end'        => Task::AUTO,
             ],
             [
-                'id' => $result['id']
-            ]
+                'id' => $result['id'],
+            ],
         );
     }
+}
+
+/**
+ * SEC-01: GLPI's search engine lists timer rows (/plugins/actualtime/front/task.php, ajax/search.php)
+ * after checking only the static Task::canView(), which must stay true for the planning, and timer
+ * rows have no entity of their own. No plugin feature searches timer rows (the ActualTime columns of
+ * the ticket and task lists search those itemtypes), so a search of timer rows returns nothing.
+ *
+ * @param  string $itemtype
+ * @return array
+ */
+function plugin_actualtime_addDefaultWhere($itemtype): array
+{
+    if ($itemtype === Task::class) {
+        return [new QueryExpression('false')];
+    }
+
+    return [];
 }
 
 /**
@@ -323,12 +399,12 @@ function plugin_actualtime_getAddSearchOptions($itemtype): array
 
     switch ($itemtype) {
         case Ticket::getType():
-            $config = new PluginActualtimeConfig();
+            $config = Config::getInstance();
             if ((Session::getCurrentInterface() == "central") || $config->showInHelpdesk()) {
                 $tab['actualtime'] = PLUGIN_ACTUALTIME_NAME;
 
                 $tab['7000'] = [
-                    'table'         => PluginActualtimeTask::getTable(),
+                    'table'         => Task::getTable(),
                     'field'         => 'actual_actiontime',
                     'name'          => __('Total duration'),
                     'datatype'      => 'specific',
@@ -337,61 +413,61 @@ function plugin_actualtime_getAddSearchOptions($itemtype): array
                         'beforejoin' => [
                             'table' => 'glpi_tickettasks',
                             'joinparams' => [
-                                'jointype' => 'child'
-                            ]
+                                'jointype' => 'child',
+                            ],
                         ],
                         'jointype'          => 'itemtype_item',
                         'specific_itemtype' => TicketTask::class,
                     ],
-                    'type' => 'total'
+                    'type' => 'total',
                 ];
 
                 $tab['7001'] = [
-                    'table'         => PluginActualtimeTask::getTable(),
+                    'table'         => Task::getTable(),
                     'field'         => 'actual_actiontime',
-                    'name'          => __("Duration Diff", "actiontime"),
+                    'name'          => __("Duration Diff", "actualtime"),
                     'datatype'      => 'specific',
                     'parent'        => Ticket::class,
                     'joinparams'    => [
                         'beforejoin' => [
                             'table' => 'glpi_tickettasks',
                             'joinparams' => [
-                                'jointype' => 'child'
-                            ]
+                                'jointype' => 'child',
+                            ],
                         ],
                         'jointype'          => 'itemtype_item',
                         'specific_itemtype' => TicketTask::class,
                     ],
-                    'type' => 'diff'
+                    'type' => 'diff',
                 ];
 
                 $tab['7002'] = [
-                    'table'         => PluginActualtimeTask::getTable(),
+                    'table'         => Task::getTable(),
                     'field'         => 'actual_actiontime',
-                    'name'          => __("Duration Diff", "actiontime") . " (%)",
+                    'name'          => __("Duration Diff", "actualtime") . " (%)",
                     'datatype'      => 'specific',
                     'parent'        => Ticket::class,
                     'joinparams'    => [
                         'beforejoin' => [
                             'table' => 'glpi_tickettasks',
                             'joinparams' => [
-                                'jointype' => 'child'
-                            ]
+                                'jointype' => 'child',
+                            ],
                         ],
                         'jointype'          => 'itemtype_item',
                         'specific_itemtype' => TicketTask::class,
                     ],
-                    'type' => 'diff%'
+                    'type' => 'diff%',
                 ];
             }
             break;
         case 'TicketTask':
-            $config = new PluginActualtimeConfig();
+            $config = Config::getInstance();
             if ((Session::getCurrentInterface() == "central") || $config->showInHelpdesk()) {
                 $tab['actualtime'] = 'ActualTime';
 
                 $tab['7003'] = [
-                    'table'         => PluginActualtimeTask::getTable(),
+                    'table'         => Task::getTable(),
                     'field'         => 'actual_actiontime',
                     'name'          => __('Task duration'),
                     'datatype'      => 'specific',
@@ -400,13 +476,54 @@ function plugin_actualtime_getAddSearchOptions($itemtype): array
                         'beforejoin' => [
                             'table' => 'glpi_tickettasks',
                             'joinparams' => [
-                                'jointype' => 'child'
-                            ]
+                                'jointype' => 'child',
+                            ],
                         ],
                         'jointype'          => 'itemtype_item',
                         'specific_itemtype' => TicketTask::class,
                     ],
-                    'type' => 'task'
+                    'type' => 'task',
+                ];
+
+                $tab['7004'] = [
+                    'table'         => Task::getTable(),
+                    'field'         => 'is_modified',
+                    'name'          => __('Is modified'),
+                    'datatype'      => 'bool',
+                    'parent'        => Ticket::class,
+                    'joinparams'    => [
+                        'beforejoin' => [
+                            'table' => 'glpi_tickettasks',
+                            'joinparams' => [
+                                'jointype' => 'child',
+                            ],
+                        ],
+                        'jointype'          => 'itemtype_item',
+                        'specific_itemtype' => TicketTask::class,
+                    ],
+                    'type' => 'task',
+                ];
+
+                $tab['7005'] = [
+                    'table'         => Sourcetimer::getTable(),
+                    'field'         => 'source_actiontime',
+                    'name'          => __('Source Actiontime'),
+                    'datatype'      => 'timestamp',
+                    'parent'        => Ticket::class,
+                    'joinparams'    => [
+                        'beforejoin' => [
+                            'table' => Task::getTable(),
+                            'linkfield' => 'plugin_actualtime_tasks_id',
+                            'joinparams' => [
+                                'beforejoin' => [
+                                    'table'     => TicketTask::getTable(),
+                                ],
+                            ],
+                        ],
+                        'jointype'          => 'child',
+                        'specific_itemtype' => TicketTask::class,
+                    ],
+                    'type' => 'task',
                 ];
             }
             break;
@@ -425,20 +542,12 @@ function plugin_actualtime_uninstall(): bool
 {
     $migration = new Migration(PLUGIN_ACTUALTIME_VERSION);
 
-   // Parse inc directory
-    foreach (glob(__DIR__ . '/inc/*') as $filepath) {
-       // Load *.class.php files and get the class name
-        if (preg_match("/inc.(.+)\.class.php/", $filepath, $matches)) {
-            $classname = 'PluginActualtime' . ucfirst($matches[1]);
-            include_once($filepath);
-           // If the install method exists, load it
-            if (method_exists($classname, 'uninstall')) {
-                $classname::uninstall($migration);
-            }
-        }
-    }
+    Config::uninstall($migration);
+    ActualtimeProfile::uninstall($migration);
+    Sourcetimer::uninstall($migration);
+    Task::uninstall($migration);
 
-   // Execute the whole migration
+    // Execute the whole migration
     $migration->executeMigration();
 
     return true;

@@ -6,7 +6,11 @@
  * SPDX-License-Identifier: AGPL-3.0-or-later
  */
 
-// GLPI validates CSRF before either POST reaches the confirmation or deletion.
+use Glpi\Exception\RedirectException;
+use GlpiPlugin\Actualtime\ManualTimer;
+use GlpiPlugin\Actualtime\ManualTimerEditor;
+use GlpiPlugin\Actualtime\Sourcetimer;
+
 Session::checkLoginUser();
 Html::header_nocache();
 
@@ -15,8 +19,8 @@ $task_id = $_POST['items_id'] ?? null;
 if (
     $_SERVER['REQUEST_METHOD'] !== 'POST'
     || (!isset($_POST['preview_delete']) && !isset($_POST['confirm_delete']))
-    || !(new Plugin())->isActivated('actualtime')
-    || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)
+    || !Plugin::isPluginActive('actualtime')
+    || !Sourcetimer::canModify($itemtype, $task_id)
 ) {
     throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
@@ -25,14 +29,14 @@ $task_id = (int)$task_id;
 $editor_url = (($GLOBALS['CFG_GLPI']['root_doc'] ?? '') . '/plugins/actualtime') . '/ajax/changetimer.php?itemtype=' . rawurlencode($itemtype) . '&task_id=' . $task_id;
 try {
     if (isset($_POST['confirm_delete'])) {
-        PluginActualtimeManualtimer::deleteTimer($itemtype, $task_id, $_POST);
+        ManualTimer::deleteTimer($itemtype, $task_id, $_POST);
         unset($_SESSION['plugin_actualtime_edittimers'][$itemtype][$task_id]);
         Session::addMessageAfterRedirect(__('Timer deleted.', 'actualtime'), false, INFO);
         Html::redirect($editor_url);
         exit;
     }
-    $preview = PluginActualtimeManualtimer::deletionPreview($itemtype, $task_id, $_POST);
-} catch (\Glpi\Exception\RedirectException $redirect) {
+    $preview = ManualTimer::deletionPreview($itemtype, $task_id, $_POST);
+} catch (RedirectException $redirect) {
     throw $redirect;
 } catch (Throwable $error) {
     $expected = $error instanceof InvalidArgumentException || $error instanceof UnexpectedValueException;
@@ -45,6 +49,6 @@ try {
     exit;
 }
 
-Html::popHeader(__('Delete timer', 'actualtime'), $_SERVER['PHP_SELF'], false, '', '', PluginActualtimeSourcetimer::getType());
-PluginActualtimeSourcetimer::deletionForm($itemtype, $task_id, $preview['timer']);
+Html::popHeader(__('Delete timer', 'actualtime'), $_SERVER['PHP_SELF'], false, '', '', Sourcetimer::getType());
+ManualTimerEditor::showDeletion($itemtype, $task_id, $preview['timer']);
 Html::popFooter();

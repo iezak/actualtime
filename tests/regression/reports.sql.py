@@ -11,7 +11,7 @@ import subprocess
 
 root = Path(__file__).resolve().parents[2]
 queries = json.loads(subprocess.check_output(
-    [os.environ.get("PHP_BINARY", "php"), str(root / "tests/regression/statistics.php"), "--sql"],
+    [os.environ.get("PHP_BINARY", "php"), str(root / "tests/regression/report-queries.php")],
     text=True,
 ))
 db = sqlite3.connect(":memory:")

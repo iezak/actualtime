@@ -29,7 +29,8 @@
  * -------------------------------------------------------------------------
  */
 
-// GLPI validates the CSRF token in this bootstrap.
+use GlpiPlugin\Actualtime\ManualTimer;
+use GlpiPlugin\Actualtime\Sourcetimer;
 
 Session::checkLoginUser();
 $itemtype = $_POST['itemtype'] ?? null;
@@ -37,21 +38,21 @@ $task_id = $_POST['items_id'] ?? null;
 if (
     $_SERVER['REQUEST_METHOD'] !== 'POST'
     || !isset($_POST['update'])
-    || !(new Plugin())->isActivated('actualtime')
-    || !PluginActualtimeSourcetimer::canModify($itemtype, $task_id)
+    || !Plugin::isPluginActive('actualtime')
+    || !Sourcetimer::canModify($itemtype, $task_id)
 ) {
     throw new \Glpi\Exception\Http\AccessDeniedHttpException();
 }
 
 $task_id = (int)$task_id;
 try {
-    $changed = PluginActualtimeManualtimer::edit($itemtype, $task_id, $_POST);
+    $changed = ManualTimer::edit($itemtype, $task_id, $_POST);
     unset($_SESSION['plugin_actualtime_edittimers'][$itemtype][$task_id]);
     Session::addMessageAfterRedirect($changed
         ? __('Timer changes saved.', 'actualtime')
         : __('No timer changes to save.', 'actualtime'), false, INFO);
 } catch (Throwable $error) {
-    $_SESSION['plugin_actualtime_edittimers'][$itemtype][$task_id] = PluginActualtimeManualtimer::formValues($_POST);
+    $_SESSION['plugin_actualtime_edittimers'][$itemtype][$task_id] = ManualTimer::formValues($_POST);
     $expected = $error instanceof InvalidArgumentException || $error instanceof UnexpectedValueException;
     Session::addMessageAfterRedirect($expected ? $error->getMessage()
         : __('Could not save the timer changes. No changes were saved.', 'actualtime'), false, ERROR);

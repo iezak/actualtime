@@ -1,169 +1,130 @@
-## 3.3.0-london.1
-
-- Port London timers and the planning editor to GLPI 12.0.3.
-- Use GLPI database transactions and savepoints for native and manual timer changes.
-- Keep task ownership, timer history and report scope.
-
-## 3.2.7-london.2
-
-- Open planning's Modify timers in GLPI's floating iframe modal, keeping the
-  planning dialog and unsaved fields in place.
-- Refresh accumulated time and period history after editor loads/closes; restore
-  the planning dialog's focus and scrolling when returning from the editor.
-
-## 3.2.7-london.1
-
-- Add timers to standalone events in Assistance → Planning, with pause/resume,
-  completion, period history and event-specific profile rights for corrections.
-- Preserve scheduled dates, event visibility, owner controls and simultaneous
-  task timers. Reconcile event controls/completion across browser tabs.
-- Include planning events in running timers and completed ActualTime calendar
-  entries; close active periods when an event is completed or reassigned.
-- Cover event actions, permission checks, correction/audit, cleanup and browser
-  interactions. No database schema change.
-
 # Actualtime
 
-## [3.2.6-london.1] - 2026-10-28
+## [5.0.1] - 2026/12/14
+### Fixed
+- The timer pop-up and "already working on" links use the core redirect again instead of the standard item URL
 
 ### Changed
+- The timer templates no longer embed inline scripts (CSP compliant): their behaviour lives in actualtime.js
 
-- Moving an existing timer's start earlier takes precedence over prior closed
-  periods in the same task. Delete fully covered periods and shorten a partially
-  covered period to end exactly at the edited start.
-- Apply the same behavior to a running timer without pausing it. Keep the edited
-  timer ID and each remaining period's technician; recalculate durations/totals.
-- Audit automatic shortening/deletion with the replacing timer ID, remove native
-  snapshots of deleted periods and retain the first snapshot of shortened ones.
-- Validate the whole operation under the task lock and transaction. Recheck
-  snapshots before touching earlier periods; conflicting batch edits ask for one
-  timer at a time. Other tasks and later periods remain outside this replacement.
-- Show the rule in the editor and cover partial/full/multiple replacements,
-  rollback, stale forms and the original GLPI calendar in regression tests.
-
-## [3.2.5-london.1] - 2026-10-28
-
-### Fixed
-
-- Include the same running elapsed time in parent and technician statistics.
-  Attribute actual time to the technician saved on each period; task duration
-  remains attributed to the current task assignee.
-- Safely escape technician names and JSON-encode the statistics HTML embedded
-  in JavaScript, including names containing quotes or markup.
-- Repair the optional Reports integration for the items_id/itemtype schema,
-  replacing the removed tasks_id reference.
-- Aggregate timer periods before joining tasks and deduplicate requesters so
-  task duration is counted once. Keep tasks without periods and zero totals.
-- Apply active-entity scope to both reports, preserve close-date filters and
-  native Reports permissions, and align percentage differences with task duration.
-- Add combined-workflow, statistics-rendering and relational report regressions.
-
-## [3.2.4-london.1] - 2026-10-27
+## [5.0.0] - 2026/10/23
+First stable release for GLPI 12. Includes all the changes of 5.0.0-beta.1 and 5.0.0-beta.2.
 
 ### Added
+- GLPI 12 support
+- PHPUnit test suite covering rights, entity isolation, output escaping, GLPI hooks and the 4.x data migration
 
-- London stage 4: allow a technician to run different tasks simultaneously while
-  keeping the shared task lock and one active timer per task.
-- Track each counter by task type and ID; pausing/ending one leaves others
-  running, including equal numeric IDs across different task types.
-- List all readable current-user timers in the popup and open the selected task
-  explicitly. Reconcile state after reload, focus, cross-tab actions and periodic
-  refresh, including when the popup setting is disabled.
-- Enforce task update and parent read access for web controls; retain assignment,
-  planning and existing integration checks. Native write failures now roll back.
-
-### Fixed
-
-- Resolve each start's parent from the selected task rather than the user's first
-  active timer, including the existing Gapp push payload.
-- Scope completion form updates to the selected task, preserve unrelated forms,
-  and reject stale client snapshots after actions.
-- Keep project-specific state fields and return its effective duration.
-- Pause only the reassigned task's old timer during the trusted assignment hook,
-  retaining its technician in the existing push payload.
-- Namespace timer/calendar modal IDs by task type and retain the original GLPI
-  calendar, manual creation, editing, deletion and database schema.
-
-## [3.2.3-london.1] - 2026-10-27
-
-### Added
-
-- London stage 3: delete a completed or paused timer from Modify timers, with
-  a separate confirmation showing the saved dates, technician and duration.
-- Recalculate totals when configured, keep the task state and other segments,
-  and retain the deleted interval, technician and operator in parent history.
-- Atomically remove the selected timer and its native modification snapshot,
-  sharing the existing task lock and rejecting stale confirmation values.
-- Require pausing an active timer before deletion. Confirmation and deletion
-  keep profile/entity/task access checks and GLPI CSRF validation.
-- Portuguese translations and regression/browser coverage for canceling,
-  confirming, conflicting changes, totals, permission denial and rollback.
-
-## [3.2.2-london.1] - 2026-10-27
-
-### Added
-
-- London stage 2: edit start/end timestamps of completed timers and correct the
-  start of a running timer without pausing it, using the original GLPI calendar.
-- Validate the full edit batch, reject invalid/future/overlapping intervals and
-  stale changed rows, preserve submitted dates on errors, and record each
-  before/after pair and operator in the parent item's history.
-- Recalculate task duration when configured and retain the native first-change
-  snapshot and modification indicator, without database schema changes.
-- Share the task-row lock with native start/pause/stop so an active correction
-  and timer controls use the current timestamps.
-- Portuguese translations, edit/storage-failure regressions and iframe browser
-  coverage using the real GLPI 10.0.26 calendar.
-
-## [3.2.1-london.4] - 2026-10-27
+### Security
+- Includes the security fixes from 4.1.4
+- Timer data can no longer be created, modified, deleted or listed across entities through GLPI's generic item pages, the planning or the search engine
+- Private tasks are no longer revealed to users who cannot see them in the running timers list, the ticket statistics per technician or the timer data returned when closing a task
+- Dashboard cards only aggregate tickets the user can list with their profile, and skip tickets in the trash and private tasks the user cannot see
+- Dashboard cards and running timers could lose the entity restriction when the user had no active entity
+- Planning only shows timers of tasks the user can view
+- Saving the plugin settings requires re-authentication, like GLPI setup
+- Escape item link and name in the running timer pop-up
+- The ActualTime rights tab is no longer shown on helpdesk profiles, where GLPI ignores those rights
+- Timer methods called without an origin no longer skip the access check
+- The modify-timers window checks access by itself
 
 ### Changed
+- Requires GLPI 12.0
+- Classes moved to src/ with the GlpiPlugin\Actualtime namespace. The PluginActualtime* class names remain as deprecated aliases for other plugins
+- TAM, Waypoint and GappExtended integrations support their PSR-4 class names
+- Planning filters saved for the old class name keep their color and visibility
+- Fixed the key of the "Top 20 % Actualtime usage per day" dashboard card, saved dashboards are updated
+- Timer segments are not draggable in the planning any more: they are time records, edited from the task's "Modify timers" window
+- Task timers, "Assign to me" button and autostart switch rendered with Twig templates
+- Tabler icons instead of Font Awesome
+- Settings are loaded once per request
+- JavaScript files registered without the deprecated /public prefix
+- Typed $rightname properties and Glpi\DBAL query classes, required by GLPI 12
+- Replaced Html::displayNotFoundError(), removed in GLPI 12
+- Reports restrict entities without the deprecated getEntitiesRestrictRequest()
+- Dashboard date filters use bound query values
+- Unique Composer autoloader suffix: GLPI 12 does not load a plugin whose autoloader class collides with another plugin's
+- PHPStan and CI run against GLPI 12, and the PHPStan configuration works both locally and in CI
 
-- Restore Html::showDateTimeField(), the original GLPI calendar used by
-  ActualTime 3.2.0, for manual periods and existing end-date editing.
-- Keep the GLPI 10 HTML-escaping fix and backwards compatibility with values
-  submitted by cached forms.
-
-## [3.2.1-london.3] - 2026-10-27
+### Removed
+- CSRF token fields: GLPI 12 validates CSRF with request headers
+- table.js: GLPI 12 already shows the statistics dates block on changes and problems
+- Obsolete atoum tests and Travis configuration
+- Unused "count" action of the timer AJAX endpoint
 
 ### Fixed
+- Settings tab failed to render the form buttons
+- Task form in the running timer pop-up failed to render
+- Minimum and maximum end dates were never applied when modifying timer segments
+- Reports failed when the Reports plugin is not active
+- "Assign to me" task button form was malformed and ignored the GLPI base URL
+- Starting a timer replaced the main database connection with the read replica
+- Starting, pausing or stopping a timer failed when TAM, Waypoint or GappExtended classes were missing
+- Settings getters failed when the settings row was missing
+- Automatically opening the task with a running timer did not open its form
+- Stopping a timer did not mark the task as done in the timeline
+- Scheduled task message only showed the year of the date
+- "Duration Diff" and settings labels were never translated
+- getActualBegin() returned null against its string return type when no timer was running
+- stopTimer() returned no type when called by another user, and failed with a time step of 0
+- getSegment() on a modified segment without its source timer
+- Usage by day cards failed on MySQL with NO_ZERO_DATE
 
-- Replace calls to the unavailable global htmlescape() with PHP's
-  htmlspecialchars(), keeping attribute and technician-name escaping.
-- Remove the test-only global that masked the GLPI 10 rendering error. Add a
-  mode that uses the real Html class from GLPI 10 without bootstrapping a database.
-
-## [3.2.1-london.2] - 2026-10-27
+## [4.1.4] - 2026/09/30
+### Security
+- Check task rights and entity access on timer start, pause, stop and duration queries
+- Check task rights and entity access when viewing or editing past timer segments
+- Hide running timers of items the user cannot view
+- Escape user, entity, location and item names in timer views, planning and statistics
+- Restrict the "less actualtime usage by day" dashboard card and the reports to the user's entities
+- Harden date filters in dashboard queries
 
 ### Fixed
+- Reports failed with an SQL error on the current database schema
 
-- Use browser-native date/time controls in the timer editor, including the
-  existing end-date field, so selection does not depend on Flatpickr in an iframe.
-- Normalize browser-local ISO values to GLPI timestamps before validating,
-  comparing or saving, preserving seconds and the current server timezone.
-- Preserve submitted native date values after a validation error.
+## [4.1.3] - 2026/09/09
+### Fixed
+- Fixed partial session destruction when the password expired.
 
-## [3.2.1-london.1] - 2026-10-27
+## [4.1.2] - 2026/09/09
+### Fixed
+- Require the plugin_actualtime_running right in ajax/running.php, matching the check already enforced in front/running.php
 
+## [4.1.1] - 2026/08/06
+### Fixed
+- Actualtime Usage Card don't show correct dates
+- Problem & Changes statistics view is centered
+
+## [4.1.0] - 2026/07/21
 ### Added
-
-- London stage 1: create completed manual timers from Modify timers, including
-  saved tasks without previous timers.
-- Validate dates, prevent same-task overlaps and duplicate submissions, retain
-  form values on invalid intervals, audit the operator and assigned technician,
-  and update task duration atomically when configured.
-- Portuguese UI translations and isolated regression tests.
-
+- Deletes tables upon uninstall
 ### Fixed
+- Fix pauseTimer to synchronize actiontime in glpi_tickettasks without closing the task
 
-- Require access to the task and parent item when opening or submitting the
-  timer editor, and restrict existing-timer edits to the posted task.
-- Balance the timer editor's forms and containers.
+## [4.0.2] - 2026/06/25
+### Fixed
+- Update table field to match integration with plugin taskview
 
-### Scope
+## [4.0.1] - 2026/04/14
+### Fixed
+- Automatic timer
+### Changed
+- Add history logs to profile rights
 
-- Based on upstream 3.2.0 for GLPI 10.0.x. Start-time editing, deletion and
-  concurrent timers remain separate subsequent stages.
+## [4.0.0] - 2026/01/22
+### Added
+- GLPI 11 support
+
+## [3.2.3] - 2025/08/20
+### Added
+- Search options for plugin integrations
+
+## [3.2.2] - 2025/08/20
+### Fixed
+- Limit and better control for timer modification
+
+## [3.2.1] - 2025/06/10
+### Fixed
+- ProjectTask parent key to start the timer
 
 ## [3.2.0] - 2025/02/27
 ### Added
